@@ -69,5 +69,17 @@
     "vite": "^6.4.1",
     "vite-plugin-dts": "^4.5.4",
     "vitest": "^4.0.16"
+  },
+  "overrides": {
+    "@microsoft/api-extractor": {
+      "semver": "^7.8.6",
+      "minimatch": "^11.0.13"
+    },
+    "@rushstack/node-core-library": {
+      "semver": "^7.8.6"
+    },
+    "@vue/language-core": {
+      "minimatch": "^11.0.13"
+    }
   }
 }
