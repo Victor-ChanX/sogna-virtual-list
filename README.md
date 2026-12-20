@@ -1,5 +1,7 @@
 # sogna-virtual-list
 
+**English** | [简体中文](./README.zh-CN.md)
+
 [![CI](https://github.com/Victor-ChanX/sogna-virtual-list/actions/workflows/ci.yml/badge.svg)](https://github.com/Victor-ChanX/sogna-virtual-list/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/sogna-virtual-list.svg)](https://www.npmjs.com/package/sogna-virtual-list)
 [![license](https://img.shields.io/npm/l/sogna-virtual-list.svg)](./LICENSE)
