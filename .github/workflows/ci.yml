@@ -109,10 +109,11 @@ jobs:
             os: ubuntu-latest
           - browser: firefox
             os: ubuntu-latest
-          # WebKit runs on macOS on purpose. That build is the one Safari
-          # ships; the Linux port handles wheel input differently (its scroll
-          # is asynchronous and capped per event), which breaks the specs'
-          # pixel-exact wheel steps without telling us anything about Safari.
+          # WebKit runs on macOS on purpose: that build is the engine Safari
+          # ships. On Playwright's Linux port the specs' wheel input did not
+          # land where it does elsewhere (a wheel to the top stopped short;
+          # exact wheel steps moved by other distances), which fails the
+          # pixel-exact specs without telling us anything about Safari.
           - browser: webkit
             os: macos-latest
     steps:
