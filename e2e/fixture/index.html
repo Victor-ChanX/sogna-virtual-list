@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>sogna-virtual-list e2e fixture</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+
+      /* The list owns its scroller; the frame gives it a fixed height and a
+         width that follows the window, so resizing the window re-wraps rows. */
+      #frame {
+        height: 600px;
+        width: 100%;
+      }
+
+      .row {
+        border-bottom: 1px solid #ddd;
+        box-sizing: border-box;
+        padding: 8px 12px;
+      }
+
+      .row .author {
+        color: #666;
+        font-size: 12px;
+      }
+
+      .row .text {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

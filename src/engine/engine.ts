@@ -109,6 +109,8 @@ export interface ListEngine<Data> {
    * follow-bottom flag (never clobbering an anchor).
    */
   measureItem(index: number, height: number): boolean;
+  /** Whether the item at `index` has a real (non-estimated) height. */
+  isMeasured(index: number): boolean;
 
   // --- pending scroll intents ---
   /**
@@ -196,6 +198,9 @@ export function createListEngine<Data>(
   // rows measuring in as the user scrolls up). Without it the content shifts
   // under the reader — and can spuriously drift into the at-top zone.
   let scrollAdjustment = 0;
+  // The row a batch of measurements must not move, with its offset from
+  // before the batch. See `captureMeasureAnchor`.
+  let measureAnchor: { index: number; offset: number } | null = null;
   let snapshot: EngineSnapshot<Data> | null = null;
   let snapshotDirty = true;
   const listeners = new Set<() => void>();
@@ -423,6 +428,88 @@ export function createListEngine<Data>(
     return next;
   };
 
+  /**
+   * Pick the row that a batch of measurements has to leave where it is: the
+   * first row in the viewport that already has a real height — what the
+   * reader is actually looking at. Every height change above it is then
+   * compensated, whether the changed row is out of sight, overlaps the top
+   * edge, or was just scrolled into view from below (several rows can enter
+   * in one commit, and each has to grow upward, not push the content down).
+   * A change at or below the anchor grows downward, as it should.
+   *
+   * When nothing in the viewport is measured yet (right after a jump), the
+   * row at the top edge stands in.
+   */
+  const captureMeasureAnchor = () => {
+    if (data.length === 0) return null;
+
+    const top = Math.max(0, listScrollTop() + scrollAdjustment);
+    const bottom = top + listViewportHeight();
+    const first = tree.indexAtOffset(top);
+
+    for (
+      let index = first;
+      index < data.length && tree.prefixSum(index) < bottom;
+      index += 1
+    ) {
+      if (sizeCache.has(config.itemIdentity(data[index] as Data))) {
+        return { index, offset: tree.prefixSum(index) };
+      }
+    }
+
+    return { index: first, offset: tree.prefixSum(first) };
+  };
+
+  /** Turn the anchor's displacement into a pending scroll correction. */
+  const settleMeasureAnchor = () => {
+    if (measureAnchor === null) return;
+
+    scrollAdjustment +=
+      tree.prefixSum(measureAnchor.index) - measureAnchor.offset;
+    measureAnchor = null;
+  };
+
+  /**
+   * Carry measured heights across an in-place replacement.
+   *
+   * Chat state is usually immutable: a streamed token replaces the message
+   * with a new object. Unless the caller supplied an id-based `itemIdentity`,
+   * that object is a new identity, and without this step its measured height
+   * would be dropped for the mean estimate — and stay wrong, because the row's
+   * DOM node is unchanged and a ResizeObserver only reports real resizes.
+   *
+   * A replacement is recognized positionally: the identity that was at an
+   * index is gone from the list, and the identity now at that index is new to
+   * it. Items that merely moved (prepend, insert, trim) match neither half.
+   */
+  const adoptReplacedSizes = (previous: readonly Data[]) => {
+    const limit = Math.min(previous.length, data.length);
+    let previousIdentities: Set<unknown> | null = null;
+    let nextIdentities: Set<unknown> | null = null;
+
+    for (let index = 0; index < limit; index += 1) {
+      const before = previous[index] as Data;
+      const after = data[index] as Data;
+      if (before === after) continue;
+
+      const beforeKey = config.itemIdentity(before);
+      const afterKey = config.itemIdentity(after);
+      if (beforeKey === afterKey) continue;
+
+      const size = sizeCache.get(beforeKey);
+      if (size === undefined || sizeCache.has(afterKey)) continue;
+
+      previousIdentities ??= new Set(previous.map(config.itemIdentity));
+      nextIdentities ??= new Set(data.map(config.itemIdentity));
+      if (nextIdentities.has(beforeKey) || previousIdentities.has(afterKey)) {
+        continue;
+      }
+
+      sizeCache.delete(beforeKey);
+      sizeCache.set(afterKey, size);
+    }
+  };
+
   const rebuildHeights = () => {
     const estimate = estimateHeight();
     const nextAssigned = new Map<unknown, number>();
@@ -532,18 +619,23 @@ export function createListEngine<Data>(
     setViewportHeight(height) {
       if (height === viewportHeight) return;
 
+      settleMeasureAnchor();
       viewportHeight = height;
       markDirty();
     },
     setChromeHeight(part, height) {
       if (approximatelyEqual(chrome[part], height, HEIGHT_EPSILON)) return;
 
+      settleMeasureAnchor();
       chrome[part] = height;
       markDirty();
     },
     updateScrollTop(nextScrollTop) {
       if (nextScrollTop === scrollTop) return;
 
+      // The anchor was picked for the old position; bank what it has seen so
+      // the next measurements pick one for the new position.
+      settleMeasureAnchor();
       scrollTop = nextScrollTop;
       markDirty();
     },
@@ -563,7 +655,12 @@ export function createListEngine<Data>(
         suppressMeasureReactions = true;
       }
 
+      // Indices are about to change; bank the anchor's displacement first.
+      settleMeasureAnchor();
+
+      const previous = data;
       data = next.slice();
+      adoptReplacedSizes(previous);
       rebuildHeights();
       markDirty();
     },
@@ -602,32 +699,41 @@ export function createListEngine<Data>(
         measuredSum += height - previous;
       }
 
-      // The delta relative to what the tree currently holds (measured or
-      // estimated), and whether the item sits entirely above the viewport —
-      // both read BEFORE the tree is updated.
-      const treeDelta = height - tree.heightAt(index);
-      const entirelyAbove = tree.prefixSum(index + 1) <= listScrollTop();
+      // Keep the viewport still when content above what the reader is
+      // looking at changes size. Skipped while pinned to the bottom (growth
+      // there follows the bottom instead) and while an anchor or explicit
+      // target is pending — that repair already accounts for this
+      // measurement, and compensating here would double-count.
+      const followsBottom = !suppressMeasureReactions && location.isAtBottom;
+
+      if (
+        !suppressMeasureReactions &&
+        !followsBottom &&
+        !pending.hasPending() &&
+        measureAnchor === null
+      ) {
+        // Captured BEFORE the tree is updated.
+        measureAnchor = captureMeasureAnchor();
+      }
 
       sizeCache.set(identityKey, height);
       tree.set(index, height);
 
-      if (!suppressMeasureReactions) {
-        if (location.isAtBottom) {
-          // Growth while pinned to the bottom keeps following the bottom.
-          // This is a flag, not an action: it can never clobber a pending
-          // anchor.
-          pending.armFollowBottom("auto");
-        } else if (entirelyAbove && !pending.hasPending()) {
-          // Keep the viewport still when content above it changes size. When
-          // an anchor or explicit target is pending, that repair already
-          // accounts for this measurement — adding it here would double-count.
-          scrollAdjustment += treeDelta;
-        }
+      if (followsBottom) {
+        // Growth while pinned to the bottom keeps following the bottom. This
+        // is a flag, not an action: it can never clobber a pending anchor.
+        pending.armFollowBottom("auto");
       }
 
       markDirty();
 
       return true;
+    },
+
+    isMeasured(index) {
+      if (index < 0 || index >= data.length) return false;
+
+      return sizeCache.has(config.itemIdentity(data[index] as Data));
     },
 
     captureAnchor(index) {
@@ -652,8 +758,11 @@ export function createListEngine<Data>(
     clearPendingScroll() {
       pending.clear();
       scrollAdjustment = 0;
+      measureAnchor = null;
     },
     takeScrollAdjustment() {
+      settleMeasureAnchor();
+
       const adjustment = scrollAdjustment;
       scrollAdjustment = 0;
 

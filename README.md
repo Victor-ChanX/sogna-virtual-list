@@ -374,6 +374,17 @@ npm run build
 npm run pack:dry-run
 ```
 
+The unit suite runs in jsdom. A second suite drives the list in real browsers
+with Playwright — real text layout, real `ResizeObserver`, real wheel input —
+and checks, frame by frame, that content does not jump:
+
+```bash
+npx playwright install chromium firefox webkit
+npm run test:e2e
+```
+
+The specs live in `e2e/`, next to the fixture page they drive.
+
 The documentation site with live streaming/prepend demos lives in its own
 repository: [`sogna-virtual-list-site`](https://github.com/Victor-ChanX/sogna-virtual-list-site).
 

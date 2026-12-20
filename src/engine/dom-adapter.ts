@@ -33,6 +33,12 @@ export interface ItemMeasurerOptions {
 export interface ItemMeasurer {
   /** Stable ref callback for a row key. */
   refFor(key: React.Key): (node: HTMLElement | null) => void;
+  /**
+   * Synchronously measure the attached rows whose index passes `needs`.
+   * Used as a safety net for rows that lost their measured height while
+   * staying mounted — nothing else would measure them until they resize.
+   */
+  measureWhere(needs: (index: number) => boolean): void;
   /** Drop cached callbacks for keys that are no longer rendered. */
   prune(activeKeys: ReadonlySet<React.Key>): void;
   disconnect(): void;
@@ -114,6 +120,13 @@ export function createItemMeasurer(options: ItemMeasurerOptions): ItemMeasurer {
       refCallbacks.set(key, callback);
 
       return callback;
+    },
+    measureWhere(needs) {
+      for (const element of elementForKey.values()) {
+        if (needs(indexOf(element))) {
+          measureElement(element);
+        }
+      }
     },
     prune(activeKeys) {
       for (const key of refCallbacks.keys()) {
