@@ -20,6 +20,8 @@ import type { ItemMeasurer } from "../engine/dom-adapter";
 import { createListEngine } from "../engine/engine";
 import type { ListEngine, ResolvedPendingScroll } from "../engine/engine";
 import { normalizeLocation } from "../engine/list-math";
+import { createScrollPort, isWindow } from "../engine/scroll-port";
+import type { ExternalScroller, ScrollPort } from "../engine/scroll-port";
 import { createSmoothScrollController } from "../engine/smooth-scroll";
 import type { SmoothScrollController } from "../engine/smooth-scroll";
 import { SognaVirtualListTestingContext } from "../testing/context";
@@ -184,19 +186,17 @@ function SognaVirtualListInner<Data, Context>(
     ...restProps
   } = props;
 
-  // Not part of the public prop types: `useWindowScroll` and
-  // `customScrollParent` were declared but never implemented. They are
-  // destructured out so a JS caller passing them does not spread unknown
-  // attributes onto the scroller DOM node. Real support is tracked in
-  // https://github.com/Victor-ChanX/sogna-virtual-list/issues/1.
   const {
-    useWindowScroll,
-    customScrollParent,
+    useWindowScroll = false,
+    customScrollParent = null,
     ...scrollerProps
-  } = restProps as typeof restProps & {
-    useWindowScroll?: boolean;
-    customScrollParent?: HTMLElement | null;
-  };
+  } = restProps;
+
+  // What scrolls: an ancestor element, the window, or (null) the list's own
+  // root element.
+  const externalScroller: ExternalScroller | null =
+    customScrollParent ??
+    (useWindowScroll && typeof window !== "undefined" ? window : null);
 
   const testingContext = useContext(SognaVirtualListTestingContext);
   const shortSizeAlign =
@@ -212,6 +212,8 @@ function SognaVirtualListInner<Data, Context>(
       : null);
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const externalScrollerRef = useRef(externalScroller);
+  externalScrollerRef.current = externalScroller;
   const listRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
@@ -237,7 +239,6 @@ function SognaVirtualListInner<Data, Context>(
   initialLocationRef.current = initialLocation;
 
   const initialLocationAppliedRef = useRef(false);
-  const warnedUnsupportedScrollerRef = useRef(false);
   const scrollRafRef = useRef<number | null>(null);
   // Multi-pass settle state: a jump computed from estimated heights lands
   // wrong once real measurements arrive; the flush effect keeps re-applying
@@ -254,6 +255,7 @@ function SognaVirtualListInner<Data, Context>(
 
   // --- engine, smooth scroll, and item measurer: created exactly once ---
   const engineRef = useRef<ListEngine<Data> | null>(null);
+  const portRef = useRef<ScrollPort | null>(null);
   const smoothScrollRef = useRef<SmoothScrollController | null>(null);
   const measurerRef = useRef<ItemMeasurer | null>(null);
 
@@ -285,9 +287,21 @@ function SognaVirtualListInner<Data, Context>(
 
   const engine = engineRef.current;
 
+  if (portRef.current === null) {
+    portRef.current = createScrollPort(
+      () => scrollerRef.current,
+      () => externalScrollerRef.current,
+    );
+  }
+
+  // All scroll reads and writes go through the port, in list coordinates —
+  // it is the only code that knows whether the root, an ancestor or the
+  // window scrolls.
+  const port = portRef.current;
+
   if (smoothScrollRef.current === null) {
     smoothScrollRef.current = createSmoothScrollController(
-      () => scrollerRef.current,
+      () => (scrollerRef.current ? port : null),
       (top) => engine.updateScrollTop(top),
     );
   }
@@ -318,20 +332,17 @@ function SognaVirtualListInner<Data, Context>(
     const adjustment = engine.takeScrollAdjustment();
     if (adjustment === 0) return;
 
-    const element = scrollerRef.current;
-    if (!element) return;
+    if (!scrollerRef.current) return;
 
     syncListLayout();
-    element.scrollTop += adjustment;
-    engine.updateScrollTop(element.scrollTop);
-  }, [engine, syncListLayout]);
+    port.scrollTop = port.scrollTop + adjustment;
+    engine.updateScrollTop(port.scrollTop);
+  }, [engine, port, syncListLayout]);
 
   const applyScrollTarget = useCallback(
     (target: ResolvedPendingScroll | null) => {
       if (!target) return;
-
-      const element = scrollerRef.current;
-      if (!element) return;
+      if (!scrollerRef.current) return;
 
       // Live target getters: follow-bottom chases streaming growth and
       // scroll-to re-resolves as late measurements land during the animation.
@@ -433,11 +444,10 @@ function SognaVirtualListInner<Data, Context>(
   /** Pull the freshest scrollTop out of the DOM before making decisions —
    * scroll events are rAF-coalesced, so the engine can lag by a frame. */
   const syncScrollTop = useCallback(() => {
-    const element = scrollerRef.current;
-    if (element) {
-      engine.updateScrollTop(element.scrollTop);
+    if (scrollerRef.current) {
+      engine.updateScrollTop(port.scrollTop);
     }
-  }, [engine]);
+  }, [engine, port]);
 
   const handleScroll = useCallback(() => {
     if (testingContextRef.current) {
@@ -689,8 +699,7 @@ function SognaVirtualListInner<Data, Context>(
       },
       scrollToItem: scrollToLocation,
       scrollIntoView: (location) => {
-        const element = scrollerRef.current;
-        if (!element) return;
+        if (!scrollerRef.current) return;
 
         // normalizeLocation resolves "LAST" and negative indices and clamps.
         const normalized = normalizeLocation(
@@ -702,15 +711,16 @@ function SognaVirtualListInner<Data, Context>(
         // Sticky chrome obscures parts of the viewport; in-flow header/footer
         // do not.
         const chrome = engine.chromeHeights();
-        const viewportTop = element.scrollTop + chrome.stickyHeader;
+        const scrollTop = port.scrollTop;
+        const viewportTop = scrollTop + chrome.stickyHeader;
         const viewportBottom =
-          element.scrollTop + element.clientHeight - chrome.stickyFooter;
+          scrollTop + port.viewportHeight() - chrome.stickyFooter;
 
         if (itemTop < viewportTop || itemTop + itemHeight > viewportBottom) {
           scrollToLocation(location);
         }
       },
-      scrollerElement: () => scrollerRef.current,
+      scrollerElement: () => port.scrollingElement() as HTMLDivElement | null,
       getScrollLocation: () => {
         syncScrollTop();
 
@@ -725,6 +735,7 @@ function SognaVirtualListInner<Data, Context>(
     }),
     [
       engine,
+      port,
       scheduleAutoScroll,
       scrollToLocation,
       smoothScroll,
@@ -734,23 +745,19 @@ function SognaVirtualListInner<Data, Context>(
 
   useImperativeHandle(ref, () => methods, [methods]);
 
+  // With an external scroller the scroll events come from it, not from the
+  // root element's `onScroll`.
   useEffect(() => {
-    if (!useWindowScroll && !customScrollParent) return;
-    if (warnedUnsupportedScrollerRef.current) return;
+    if (!externalScroller) return;
 
-    warnedUnsupportedScrollerRef.current = true;
+    externalScroller.addEventListener("scroll", handleScroll, {
+      passive: true,
+    });
 
-    if (
-      typeof process === "undefined" ||
-      process?.env?.NODE_ENV !== "production"
-    ) {
-      console.warn(
-        "sogna-virtual-list: useWindowScroll/customScrollParent are not " +
-          "supported and were ignored; the internal scroller is used. " +
-          "Tracking: https://github.com/Victor-ChanX/sogna-virtual-list/issues/1",
-      );
-    }
-  }, [customScrollParent, useWindowScroll]);
+    return () => {
+      externalScroller.removeEventListener("scroll", handleScroll);
+    };
+  }, [externalScroller, handleScroll]);
 
   // --- controlled data ---
   const applyControlledData = useCallback(
@@ -903,23 +910,34 @@ function SognaVirtualListInner<Data, Context>(
 
     const updateViewport = () => {
       engine.setViewportHeight(
-        testingContextRef.current?.viewportHeight ?? element.clientHeight,
+        testingContextRef.current?.viewportHeight ?? port.viewportHeight(),
       );
+      // A different scroller, or a resized one, also means a different
+      // position in list coordinates.
+      engine.updateScrollTop(port.scrollTop);
     };
 
     updateViewport();
 
-    if (testingContextRef.current || typeof ResizeObserver === "undefined") {
-      return;
+    if (testingContextRef.current) return;
+
+    if (externalScroller && isWindow(externalScroller)) {
+      externalScroller.addEventListener("resize", updateViewport);
+
+      return () => {
+        externalScroller.removeEventListener("resize", updateViewport);
+      };
     }
 
+    if (typeof ResizeObserver === "undefined") return;
+
     const observer = new ResizeObserver(updateViewport);
-    observer.observe(element);
+    observer.observe(externalScroller ?? element);
 
     return () => {
       observer.disconnect();
     };
-  }, [engine, testingContext]);
+  }, [engine, externalScroller, port, testingContext]);
 
   // --- header/footer chrome measurement ---
   useIsomorphicLayoutEffect(() => {
@@ -997,20 +1015,19 @@ function SognaVirtualListInner<Data, Context>(
       return;
     }
 
-    const element = scrollerRef.current;
-    if (!element) return;
+    if (!scrollerRef.current) return;
 
     const target = settle.getTarget();
 
-    if (Math.abs(target - element.scrollTop) <= 1 || settle.attempts >= 8) {
+    if (Math.abs(target - port.scrollTop) <= 1 || settle.attempts >= 8) {
       settleRef.current = null;
 
       return;
     }
 
     settle.attempts += 1;
-    element.scrollTop = target;
-    engine.updateScrollTop(element.scrollTop);
+    port.scrollTop = target;
+    engine.updateScrollTop(port.scrollTop);
   });
 
   // Prune measurer callbacks for keys that left the window.
@@ -1062,11 +1079,14 @@ function SognaVirtualListInner<Data, Context>(
             {...scrollerProps}
             ref={scrollerRef}
             data-testid="sogna-virtual-list-scroller"
-            onScroll={handleScroll}
+            onScroll={externalScroller ? undefined : handleScroll}
             style={{
               boxSizing: "border-box",
-              overflowY: "auto",
-              overscrollBehavior: "contain",
+              // With an external scroller the root is a plain block in
+              // someone else's scrolling content.
+              ...(externalScroller
+                ? null
+                : { overflowY: "auto", overscrollBehavior: "contain" }),
               ...style,
             }}
             {...(ScrollTag === "div" ? {} : { context: renderedContext })}

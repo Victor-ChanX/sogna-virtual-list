@@ -238,8 +238,15 @@ export function createListEngine<Data>(
     const total = tree.total();
     const viewport = listViewportHeight();
     const top = listScrollTop();
-    const viewportBottom = top + viewport;
-    const bottomOffset = Math.max(0, total - top - viewport);
+    // The list's top edge can sit below the viewport's top edge: under a
+    // header, in a short bottom-aligned list, or — with an external scroller
+    // — under whatever precedes the list in the page. `top` is clamped at 0
+    // for index lookups, but how far the viewport reaches *down* the list
+    // has to come from the unclamped position, or the list would count as
+    // "at the bottom" while its end is still off screen.
+    const rawTop = scrollTop - listStartOffset() - shortListOffset();
+    const viewportBottom = rawTop + viewport;
+    const bottomOffset = Math.max(0, total - viewportBottom);
 
     let firstVisibleItemIndex = 0;
     let lastVisibleItemIndex = 0;

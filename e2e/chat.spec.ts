@@ -45,10 +45,10 @@ const nextFrame = (page: Page) =>
 
 const snapshot = (page: Page): Promise<Snapshot> =>
   page.evaluate(() => {
-    const scroller = document.querySelector<HTMLElement>(
-      '[data-testid="sogna-virtual-list-scroller"]',
-    )!;
-    const origin = scroller.getBoundingClientRect().top;
+    // The fixture knows what scrolls: the list itself, an ancestor, or the
+    // window.
+    const scroller = window.__e2e!.scrollerElement();
+    const origin = window.__e2e!.viewportTop();
 
     return {
       scrollTop: scroller.scrollTop,
@@ -56,7 +56,7 @@ const snapshot = (page: Page): Promise<Snapshot> =>
       clientHeight: scroller.clientHeight,
       bottomGap:
         scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
-      rows: Array.from(scroller.querySelectorAll<HTMLElement>(".row")).map(
+      rows: Array.from(document.querySelectorAll<HTMLElement>(".row")).map(
         (row) => {
           const rect = row.getBoundingClientRect();
 
@@ -469,3 +469,158 @@ test.describe("window resize", () => {
     }
   });
 });
+
+// The same guarantees have to hold when something else does the scrolling:
+// the window, or an ancestor element, each with a banner above the list.
+for (const scroller of ["window", "parent"]) {
+  test.describe(`external scroller: ${scroller}`, () => {
+    const BANNER = 180;
+
+    test("virtualizes below the content that precedes the list", async ({
+      page,
+    }) => {
+      await open(page, { scroller, count: 1000 });
+
+      const snap = await snapshot(page);
+
+      expect(snap.scrollTop).toBe(0);
+      expect(snap.rows.length).toBeGreaterThan(0);
+      expect(snap.rows.length).toBeLessThan(60);
+      // The first message starts right under the banner…
+      expect(Math.abs(rowById(snap, "m0").top - BANNER)).toBeLessThanOrEqual(PX);
+      // …and the scroller is as tall as the banner plus the whole list.
+      expect(snap.scrollHeight).toBeGreaterThan(1000 * 30);
+    });
+
+    test("renders the right rows after scrolling far down", async ({ page }) => {
+      await open(page, { scroller, count: 1000 });
+      await wheel(page, 20_000);
+
+      const snap = await snapshot(page);
+
+      expect(snap.scrollTop).toBe(20_000);
+      // The viewport is covered: a row starts at or above its top edge and
+      // one ends at or below its bottom edge, with no gaps in between.
+      expect(snap.rows[0]!.top).toBeLessThanOrEqual(0);
+      expect(snap.rows.at(-1)!.bottom).toBeGreaterThanOrEqual(snap.clientHeight);
+      for (let index = 1; index < snap.rows.length; index += 1) {
+        expect(
+          Math.abs(snap.rows[index]!.top - snap.rows[index - 1]!.bottom),
+        ).toBeLessThanOrEqual(PX);
+      }
+    });
+
+    test("scrollToItem lands an item on the viewport's top edge", async ({
+      page,
+    }) => {
+      await open(page, { scroller, count: 500 });
+      await page.evaluate(() =>
+        window.__e2e!.scrollToItem({ index: 250, align: "start" }),
+      );
+      await settle(page);
+
+      const snap = await snapshot(page);
+      expect(Math.abs(rowById(snap, "m250").top)).toBeLessThanOrEqual(PX);
+    });
+
+    test("bottom-up opens on the latest message and follows a stream", async ({
+      page,
+    }) => {
+      await open(page, { scroller, flow: "bottom-up", count: 200 });
+
+      let snap = await snapshot(page);
+      expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+      expect(
+        Math.abs(rowById(snap, "m199").bottom - snap.clientHeight),
+      ).toBeLessThanOrEqual(PX);
+
+      await page.evaluate(() => window.__e2e!.streamStart());
+      await nextFrame(page);
+
+      let worstEdge = 0;
+
+      for (let token = 0; token < 60; token += 1) {
+        await page.evaluate(() => window.__e2e!.streamTick(1));
+        await nextFrame(page);
+
+        snap = await snapshot(page);
+        worstEdge = Math.max(
+          worstEdge,
+          Math.abs(rowById(snap, "m200").bottom - snap.clientHeight),
+        );
+      }
+
+      expect(worstEdge).toBeLessThanOrEqual(PX);
+    });
+
+    test("prepending keeps the viewport still", async ({ page }) => {
+      await open(page, { scroller, flow: "bottom-up", count: 100 });
+      await wheel(page, -800);
+
+      const anchor = firstRowInView(await snapshot(page));
+
+      await trackStart(page, anchor.id);
+      await page.evaluate(() => window.__e2e!.prepend(50));
+      await settle(page);
+      expectHeldStill(await trackStop(page));
+    });
+
+    test("content follows the wheel through unmeasured history", async ({
+      page,
+    }) => {
+      await open(page, { scroller, flow: "bottom-up", count: 400 });
+
+      const STEP = 120;
+
+      await wheel(page, -STEP);
+      await wheel(page, STEP);
+
+      let previous = await snapshot(page);
+      let anchor = firstRowInView(previous);
+      await wheel(page, -STEP);
+      let current = await snapshot(page);
+      const distance = rowById(current, anchor.id).top - anchor.top;
+
+      expect(distance).toBeGreaterThan(STEP / 2);
+
+      let worst = 0;
+
+      for (let step = 0; step < 20; step += 1) {
+        previous = current;
+        anchor = firstRowInView(previous);
+
+        await wheel(page, -STEP);
+        current = await snapshot(page);
+
+        const moved = rowById(current, anchor.id).top - anchor.top;
+        worst = Math.max(worst, Math.abs(moved - distance));
+      }
+
+      expect(worst).toBeLessThanOrEqual(PX);
+    });
+
+    test("smooth-scrolls to the real bottom and reports completion", async ({
+      page,
+    }) => {
+      await open(page, { scroller, count: 500 });
+      await page.evaluate(() =>
+        window.__e2e!.scrollToItem({
+          index: "LAST",
+          align: "end",
+          behavior: "smooth",
+        }),
+      );
+
+      await expect
+        .poll(() => page.evaluate(() => window.__e2e!.counters.scrollDone))
+        .toBe(1);
+      await settle(page);
+
+      const snap = await snapshot(page);
+      expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+      expect(
+        Math.abs(rowById(snap, "m499").bottom - snap.clientHeight),
+      ).toBeLessThanOrEqual(PX);
+    });
+  });
+}

@@ -111,6 +111,68 @@ describe("SognaVirtualList", () => {
     ]);
   });
 
+  it("leaves scrolling to an external scroller when one is given", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+
+    const render = (props: Partial<SognaVirtualListProps<Message, null>>) => {
+      const host = document.createElement("div");
+      parent.appendChild(host);
+      const root = createRoot(host);
+      const ref = createRef<SognaVirtualListMethods<Message, null>>();
+
+      act(() => {
+        root.render(
+          <SognaVirtualListTestingContext.Provider
+            value={{ itemHeight: 20, viewportHeight: 100 }}
+          >
+            <SognaVirtualList<Message, null>
+              ref={ref}
+              computeItemKey={({ data }) => data.id}
+              initialData={[{ id: "1", text: "hello" }]}
+              ItemContent={ItemContent}
+              {...props}
+            />
+          </SognaVirtualListTestingContext.Provider>,
+        );
+      });
+
+      const element = host.querySelector<HTMLElement>(
+        '[data-testid="sogna-virtual-list-scroller"]',
+      )!;
+
+      return { element, ref, unmount: () => act(() => root.unmount()) };
+    };
+
+    const own = render({});
+    expect(own.element.style.overflowY).toBe("auto");
+    expect(own.ref.current?.scrollerElement()).toBe(own.element);
+    own.unmount();
+
+    const inParent = render({ customScrollParent: parent });
+    // The root is a plain block: it does not scroll, and the props are not
+    // forwarded to the DOM.
+    expect(inParent.element.style.overflowY).toBe("");
+    expect(inParent.element.getAttributeNames()).not.toContain(
+      "customscrollparent",
+    );
+    expect(inParent.ref.current?.scrollerElement()).toBe(parent);
+    expect(inParent.element.textContent).toContain("hello");
+    inParent.unmount();
+
+    const inWindow = render({ useWindowScroll: true });
+    expect(inWindow.element.style.overflowY).toBe("");
+    expect(inWindow.element.getAttributeNames()).not.toContain(
+      "usewindowscroll",
+    );
+    expect(inWindow.ref.current?.scrollerElement()).toBe(
+      document.scrollingElement ?? document.documentElement,
+    );
+    inWindow.unmount();
+
+    document.body.removeChild(parent);
+  });
+
   it("uses top-down message flow by default", () => {
     const root = createRoot(container);
 
