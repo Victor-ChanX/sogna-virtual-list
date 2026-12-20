@@ -16,6 +16,9 @@
  * - `overscan`  `increaseViewportBy` in pixels (default 0)
  * - `autoload`  number of history pages `onStartReached` may load (default 0)
  * - `strict`    `1` wraps the app in React `StrictMode`
+ * - `scroller`  `own` (default) | `window` | `parent` — what scrolls. The
+ *               external modes put a banner above the list, as a real page
+ *               would have.
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -56,6 +59,10 @@ export interface E2EDriver {
   streamStart(): void;
   streamTick(words: number): void;
   scrollToItem(location: ItemLocation): void;
+  /** The element that actually scrolls in the current `scroller` mode. */
+  scrollerElement(): HTMLElement;
+  /** Client-coordinate top of the scrolling viewport. */
+  viewportTop(): number;
   /** Resolves once scroll position and geometry held still for a few frames. */
   settle(): Promise<void>;
   /** Start sampling a row's on-screen top once per animation frame. */
@@ -77,6 +84,10 @@ const identityMode = params.get("identity") ?? "id";
 const overscan = Number(params.get("overscan") ?? 0);
 const autoloadPages = Number(params.get("autoload") ?? 0);
 const strict = params.get("strict") === "1";
+const scrollerMode = params.get("scroller") ?? "own";
+
+/** Height of the banner above the list in the external-scroller modes. */
+export const BANNER_HEIGHT = 180;
 
 const WORDS = [
   "virtual", "list", "scroll", "anchor", "stream", "message", "history",
@@ -158,10 +169,27 @@ function App() {
   const driver = useMemo<E2EDriver>(() => {
     const counters = { startReached: 0, endReached: 0, scrollDone: 0 };
     const isControlled = mode === "controlled";
-    const scroller = () =>
-      document.querySelector<HTMLElement>(
-        '[data-testid="sogna-virtual-list-scroller"]',
+    const scroller = (): HTMLElement | null => {
+      if (scrollerMode === "window") {
+        return document.scrollingElement as HTMLElement | null;
+      }
+
+      return document.querySelector<HTMLElement>(
+        scrollerMode === "parent"
+          ? "#parent"
+          : '[data-testid="sogna-virtual-list-scroller"]',
       );
+    };
+
+    const viewportTop = () => {
+      if (scrollerMode === "window") return 0;
+
+      const element = scroller();
+
+      return element
+        ? element.getBoundingClientRect().top + element.clientTop
+        : 0;
+    };
 
     const current = (): Message[] =>
       isControlled
@@ -281,6 +309,9 @@ function App() {
         listRef.current!.scrollToItem(withDone);
       },
 
+      scrollerElement: () => scroller()!,
+      viewportTop,
+
       settle() {
         return new Promise((resolve) => {
           let stableFrames = 0;
@@ -294,7 +325,7 @@ function App() {
                   element.scrollTop,
                   element.scrollHeight,
                   element.clientHeight,
-                  element.querySelectorAll("[data-index]").length,
+                  document.querySelectorAll("[data-index]").length,
                 ].join("|")
               : "";
 
@@ -327,14 +358,12 @@ function App() {
 
         const sample = () => {
           const element = scroller();
-          const row = element?.querySelector<HTMLElement>(
+          const row = document.querySelector<HTMLElement>(
             `.row[data-id="${id}"]`,
           );
 
           if (element && row) {
-            const top =
-              row.getBoundingClientRect().top -
-              element.getBoundingClientRect().top;
+            const top = row.getBoundingClientRect().top - viewportTop();
             stats.min = Math.min(stats.min, top);
             stats.max = Math.max(stats.max, top);
           } else {
@@ -381,27 +410,57 @@ function App() {
     window.setTimeout(() => driver.prepend(20), 60);
   };
 
-  return (
-    <div id="frame">
-      <SognaVirtualList<Message, null>
-        ref={listRef}
-        {...(mode === "controlled"
-          ? { data: controlled }
-          : { initialData: initial })}
-        context={null}
-        messageFlow={flow}
-        increaseViewportBy={overscan}
-        computeItemKey={({ data }) => data.id}
-        {...(identityMode === "id" ? { itemIdentity } : {})}
-        ItemContent={Row}
-        onStartReached={onStartReached}
-        onEndReached={() => {
-          driver.counters.endReached += 1;
-        }}
-        style={{ height: "100%", width: "100%" }}
-      />
+  // The parent scroller is kept in state so the list re-renders once the
+  // element exists — the pattern the README recommends.
+  const [parent, setParent] = useState<HTMLElement | null>(null);
+
+  const list = (
+    <SognaVirtualList<Message, null>
+      ref={listRef}
+      {...(mode === "controlled"
+        ? { data: controlled }
+        : { initialData: initial })}
+      context={null}
+      messageFlow={flow}
+      increaseViewportBy={overscan}
+      computeItemKey={({ data }) => data.id}
+      {...(identityMode === "id" ? { itemIdentity } : {})}
+      {...(scrollerMode === "window" ? { useWindowScroll: true } : {})}
+      {...(scrollerMode === "parent" ? { customScrollParent: parent } : {})}
+      ItemContent={Row}
+      onStartReached={onStartReached}
+      onEndReached={() => {
+        driver.counters.endReached += 1;
+      }}
+      style={scrollerMode === "own" ? { height: "100%", width: "100%" } : {}}
+    />
+  );
+
+  const banner = (
+    <div className="banner" style={{ height: BANNER_HEIGHT }}>
+      Content above the list
     </div>
   );
+
+  if (scrollerMode === "window") {
+    return (
+      <>
+        {banner}
+        {list}
+      </>
+    );
+  }
+
+  if (scrollerMode === "parent") {
+    return (
+      <div id="parent" ref={setParent}>
+        {banner}
+        {parent ? list : null}
+      </div>
+    );
+  }
+
+  return <div id="frame">{list}</div>;
 }
 
 const root = createRoot(document.getElementById("root") as HTMLElement);

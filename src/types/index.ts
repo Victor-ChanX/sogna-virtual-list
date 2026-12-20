@@ -243,6 +243,20 @@ export interface SognaVirtualListProps<Data, Context> extends ScrollerProps {
   data?: DataWithScrollModifier<Data> | null | undefined;
   itemIdentity?: (item: Data) => unknown;
   enforceStickyFooterAtBottom?: boolean;
+  /**
+   * Virtualize against the window instead of an own scroller: the list is a
+   * plain block in the page and the document scrolls. Other content may sit
+   * above and below it.
+   */
+  useWindowScroll?: boolean;
+  /**
+   * Virtualize against an ancestor element that scrolls (it needs
+   * `overflow-y: auto` or `scroll` and a bounded height). Takes precedence
+   * over `useWindowScroll`. Pass the element itself — typically kept in state
+   * from a ref callback so the list re-renders once it exists; while it is
+   * `null` the list uses its own scroller.
+   */
+  customScrollParent?: HTMLElement | null;
 }
 
 export interface SognaVirtualListTestingContextValue {

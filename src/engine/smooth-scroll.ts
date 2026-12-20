@@ -1,3 +1,4 @@
+import type { ScrollSurface } from "./scroll-port";
 import type { ScrollBehavior } from "../types";
 
 const defaultEaseOut = (x: number) => (x === 1 ? 1 : 1 - 2 ** (-10 * x));
@@ -54,7 +55,7 @@ function defaultPrefersReducedMotion() {
 }
 
 export function createSmoothScrollController(
-  getElement: () => HTMLElement | null,
+  getElement: () => ScrollSurface | null,
   onScrollFrame: (scrollTop: number) => void,
   environment: SmoothScrollEnvironment = {},
 ): SmoothScrollController {
@@ -77,7 +78,7 @@ export function createSmoothScrollController(
   let finish: ((reason: ScrollDoneReason) => void) | null = null;
   let detachInterrupts: (() => void) | null = null;
 
-  const writeTop = (element: HTMLElement, top: number) => {
+  const writeTop = (element: ScrollSurface, top: number) => {
     // Always write with instant semantics: forwarding "auto" to the DOM would
     // honor CSS `scroll-behavior: smooth` and produce a surprise native
     // animation on top of ours.
@@ -105,13 +106,15 @@ export function createSmoothScrollController(
     callback?.(reason);
   };
 
-  const attachInterrupts = (element: HTMLElement) => {
+  const attachInterrupts = (element: ScrollSurface) => {
     // A user gesture must win over the animation immediately — otherwise the
     // tween fights the wheel for its full duration.
     const onWheel = () => settle("interrupted");
     const onTouchStart = () => settle("interrupted");
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (INTERRUPT_KEYS.has(event.key)) settle("interrupted");
+    const onKeyDown: EventListener = (event) => {
+      if (INTERRUPT_KEYS.has((event as KeyboardEvent).key)) {
+        settle("interrupted");
+      }
     };
 
     element.addEventListener("wheel", onWheel, { passive: true });
