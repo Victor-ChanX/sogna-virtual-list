@@ -364,6 +364,17 @@ npm run build
 npm run pack:dry-run
 ```
 
+单元测试运行在 jsdom 中。另有一套用 Playwright 在真实浏览器里驱动列表的测试——
+真实的文本排版、真实的 `ResizeObserver`、真实的滚轮输入——并逐帧检查内容没有
+跳动：
+
+```bash
+npx playwright install chromium firefox webkit
+npm run test:e2e
+```
+
+测试用例位于 `e2e/`，与它们驱动的测试页面放在一起。
+
 带有流式更新 / prepend 在线演示的文档站点位于独立的仓库：
 [`sogna-virtual-list-site`](https://github.com/Victor-ChanX/sogna-virtual-list-site)。
 
