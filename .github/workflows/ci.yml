@@ -100,11 +100,21 @@ jobs:
     # with a mocked ResizeObserver; this one checks that scroll repair holds
     # in each engine's actual layout and frame pipeline.
     name: e2e (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - browser: chromium
+            os: ubuntu-latest
+          - browser: firefox
+            os: ubuntu-latest
+          # WebKit runs on macOS on purpose. That build is the one Safari
+          # ships; the Linux port handles wheel input differently (its scroll
+          # is asynchronous and capped per event), which breaks the specs'
+          # pixel-exact wheel steps without telling us anything about Safari.
+          - browser: webkit
+            os: macos-latest
     steps:
       - uses: actions/checkout@v4
 
