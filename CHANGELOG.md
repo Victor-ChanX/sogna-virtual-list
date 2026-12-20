@@ -10,7 +10,8 @@ new real-browser test suite. No breaking changes.
 - `useWindowScroll` and `customScrollParent`: virtualize against the window or
   an ancestor element that scrolls, with other content above and below the
   list. Streaming, prepend anchoring, `scrollToItem` and the start/end
-  callbacks behave the same as with the list's own scroller.
+  callbacks behave the same as with the list's own scroller. Server-rendered
+  markup matches the client's in both modes.
   ([#1](https://github.com/Victor-ChanX/sogna-virtual-list/issues/1))
 - Group headers — `computeItemGroup`, `GroupHeader`, `stickyGroupHeader` — for
   date separators: inline above each group's first item, and pinned to the top
