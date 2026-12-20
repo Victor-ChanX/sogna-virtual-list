@@ -25,6 +25,14 @@ Public-API cleanup ahead of open-sourcing the repository. No behavior changes.
   `engines: >=18` claim honest. The test suite itself requires Node 20.19+
   because jsdom 27 needs `require(ESM)`; this does not affect consumers.
 
+### Maintenance
+
+- Cleared every `npm audit` advisory in the development toolchain: vulnerable
+  dev dependencies were updated within their existing ranges, and transitive
+  `semver` / `minimatch` are pinned through `overrides` until their parents
+  ship a fix. Development-only — the published package has no runtime
+  dependency other than React, so consumers are unaffected.
+
 ## 0.2.0
 
 Foundation hardening release: the internal state management was rebuilt around
