@@ -24,8 +24,12 @@
 - `onStartReached` / `onEndReached` 边沿触发回调，专为无限加载历史设计
   （prepend 补偿期间不会重复触发）。
 - 通过转发的 ref 或 hook 使用命令式的数据方法与滚动方法。
+- 可以在自己的容器里滚动，也可以跟随窗口滚动，或放在任意可滚动的祖先元素里。
+- 分组标题（日期分隔条）：每组开头内联显示，并把当前阅读的那一组吸附在顶部。
 - 支持 header、footer、吸顶 header、吸底 footer、空状态以及自定义滚动容器插槽。
 - 兼容 SSR 与 React `StrictMode`。
+- 在真实浏览器中测试：Playwright 测试套件在 Chromium、Firefox 和 WebKit 中逐帧
+  检查内容没有跳动。
 - TypeScript 类型声明由源码生成。
 - 除 React 和 React DOM 之外没有任何运行时依赖。
 
@@ -49,10 +53,6 @@ npm install react react-dom
   支持）。已发布的包本身除了 `engines` 之外对 Node 没有额外要求——它除 React
   以外没有运行时依赖。
 - 支持 `ResizeObserver` 的浏览器环境。
-
-列表始终使用自己的滚动容器。暂不支持以 window 或任意祖先元素作为滚动容器进行
-虚拟化——参见
-[#1](https://github.com/Victor-ChanX/sogna-virtual-list/issues/1)。
 
 ## 基本用法
 
@@ -139,6 +139,10 @@ function StreamingChat({ messages }: { messages: Message[] }) {
 }
 ```
 
+每个 token 到来时，流式消息都是一个新对象。列表能识别“原位替换”的条目并保留它
+已测量的高度，所以无需额外配置即可工作。如果你的更新还会重排或重建数组，请传入
+`itemIdentity={(message) => message.id}`，让高度按 id 跟随条目。
+
 ## 加载更早的条目
 
 当更早的条目被插入到现有数据之前时，使用 `prepend` 滚动修饰符。可见视口会保持
@@ -169,6 +173,83 @@ const data = {
 如果只是围绕同一个数组重新创建了 `{ data }` 包装对象，修饰符不会被再次应用；
 传入新数组才会。你不需要对包装对象做 memo——对数组本身做 memo 即可，聊天状态
 通常天然如此。
+
+## 跟随窗口或父容器滚动
+
+默认情况下列表就是自己的滚动容器，因此需要一个高度。有两个 prop 可以把滚动交给
+别的元素；两种情况下，列表的上方和下方都可以有其他内容。
+
+`useWindowScroll` 让列表成为页面中的一个普通块，由文档来滚动：
+
+```tsx
+<main>
+  <PageHeader />
+  <SognaVirtualList<Message, null>
+    useWindowScroll
+    data={{ data: messages }}
+    context={null}
+    computeItemKey={({ data }) => data.id}
+    ItemContent={({ data }) => <div>{data.text}</div>}
+  />
+</main>
+```
+
+`customScrollParent` 使用一个可滚动的祖先元素（它需要 `overflow-y: auto` 或
+`scroll`，并且高度有上限）。请把该元素保存在 state 中，这样元素就绪后列表会重新
+渲染；在它为 `null` 期间，列表会退回使用自己的滚动容器。
+
+```tsx
+function Panel({ messages }: { messages: Message[] }) {
+  const [parent, setParent] = useState<HTMLElement | null>(null);
+
+  return (
+    <div ref={setParent} style={{ height: 480, overflowY: "auto" }}>
+      <PanelHeader />
+      {parent ? (
+        <SognaVirtualList<Message, null>
+          customScrollParent={parent}
+          data={{ data: messages }}
+          context={null}
+          computeItemKey={({ data }) => data.id}
+          ItemContent={({ data }) => <div>{data.text}</div>}
+        />
+      ) : null}
+    </div>
+  );
+}
+```
+
+其余行为——跟随流式输出、prepend 时的锚定、`scrollToItem`、触顶 / 触底回调——
+在三种模式下完全一致。`scrollerElement()` 返回实际发生滚动的那个元素。有一个
+限制：如果列表上方的内容在没有滚动或缩放事件的情况下改变了高度，列表要到下一次
+这类事件时才会更新自己的位置。
+
+## 分组标题
+
+用 `computeItemGroup` 给连续的条目分组（典型用法是聊天消息按天分组），并用
+`GroupHeader` 渲染标题。相邻且返回值相同的条目属于同一组。
+
+```tsx
+<SognaVirtualList<Message, null>
+  data={{ data: messages }}
+  context={null}
+  computeItemKey={({ data }) => data.id}
+  computeItemGroup={({ data }) => data.sentAt.slice(0, 10)} // "2026-05-06"
+  GroupHeader={({ group, sticky }) => (
+    <div className={sticky ? "day day-pinned" : "day"}>{group}</div>
+  )}
+  ItemContent={({ data }) => <div>{data.text}</div>}
+  style={{ height: 480 }}
+/>
+```
+
+标题会出现在两个位置：每组第一个条目的上方（`sticky` 为 `false`），以及吸附在
+视口顶部、对应当前正在阅读的那一组（`sticky` 为 `true`）。当本组自己的标题还在
+屏幕上时，吸顶的那一份会隐藏；下一组的标题到来时会把它顶出去。请给它一个不透明
+的背景，以免下方的行透出来；或者传入 `stickyGroupHeader={false}`，只保留内联
+标题。
+
+这个功能是为分隔条设计的，并不是分组列表模式：没有折叠，也没有组级别的滚动方法。
 
 ## 命令式 API
 
@@ -310,8 +391,13 @@ type ScrollModifier =
 - `shortSizeAlign`：`"top"`、`"bottom"` 或 `"bottom-smooth"`。会覆盖
   `messageFlow` 隐含的对齐方式。
 - `increaseViewportBy`：在视口上下额外渲染的像素数。
-- `itemIdentity`：条目尺寸缓存逻辑所使用的身份解析函数。
+- `itemIdentity`：在数据变化前后，如何判断“是同一个条目”；已测量的高度按它
+  缓存。默认是对象本身——当条目会被重新创建时，请传入 `(item) => item.id`。
 - `enforceStickyFooterAtBottom`：尽可能让吸底 footer 保持固定在底部。
+- `useWindowScroll`：跟随窗口滚动，而不使用自己的滚动容器。
+- `customScrollParent`：在给定的祖先元素内滚动。
+- `computeItemGroup` / `GroupHeader`：给连续的条目分组，并为每组渲染标题。
+- `stickyGroupHeader`：把当前组的标题吸附在顶部（默认 `true`）。
 
 ## 测试
 
