@@ -344,17 +344,28 @@ function SognaVirtualListInner<Data, Context>(
 
       // Anchors are exact (both offsets come from the same tree); jumps and
       // bottom-follows may need extra passes as late measurements land.
-      settleRef.current =
+      const settle =
         target.kind === "anchor"
           ? null
           : { kind: target.kind, getTarget, attempts: 0 };
+      settleRef.current = settle;
 
       const done = target.done;
-      smoothScroll.scrollTo(
-        getTarget,
-        target.behavior,
-        done ? (reason) => reason === "completed" && done() : undefined,
-      );
+      smoothScroll.scrollTo(getTarget, target.behavior, (reason) => {
+        if (reason === "completed") {
+          done?.();
+
+          return;
+        }
+
+        // The scroll did not arrive — the user took over, or it was
+        // cancelled or superseded. Its settle pass must not finish the job
+        // behind the user's back on the next commit. (When superseded, the
+        // newer scroll has already installed its own settle state.)
+        if (settle !== null && settleRef.current === settle) {
+          settleRef.current = null;
+        }
+      });
     },
     [engine, smoothScroll],
   );
@@ -859,7 +870,11 @@ function SognaVirtualListInner<Data, Context>(
   const startReachedArmedRef = useRef(true);
   const endReachedArmedRef = useRef(true);
   useEffect(() => {
-    const location = snapshot.location;
+    // Read the live location rather than this render's snapshot: on mount the
+    // first render still sits at scrollTop 0, while the layout effects that
+    // ran since have already jumped a bottom-up list to its end. Going by the
+    // snapshot would report the start as reached on every chat open.
+    const location = engine.getLocation();
     const hasItems = snapshot.data.length > 0;
 
     if (location.isAtTop && hasItems) {
@@ -879,7 +894,7 @@ function SognaVirtualListInner<Data, Context>(
     } else {
       endReachedArmedRef.current = true;
     }
-  }, [snapshot.location, snapshot.data]);
+  }, [engine, snapshot.location, snapshot.data]);
 
   // --- viewport measurement ---
   useIsomorphicLayoutEffect(() => {
@@ -960,6 +975,12 @@ function SognaVirtualListInner<Data, Context>(
   // here — anchor deltas are computed from post-measurement geometry, never
   // from stale DOM scrollHeight.
   useIsomorphicLayoutEffect(() => {
+    // Rows are measured when they mount. A row that stays mounted but lost
+    // its measured height (its identity changed in a way the engine could not
+    // carry the height across) would otherwise keep an estimate until it
+    // happens to resize.
+    measurer.measureWhere((index) => index !== -1 && !engine.isMeasured(index));
+
     syncListLayout();
     applyScrollAdjustment();
     applyScrollTarget(engine.resolvePendingScroll());

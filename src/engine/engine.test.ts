@@ -262,6 +262,70 @@ describe("createListEngine", () => {
     expect(engine.takeScrollAdjustment()).toBe(0);
   });
 
+  it("rows scrolled into view from above grow upward", () => {
+    const engine = chatEngine();
+    engine.setData(Array.from({ length: 50 }, (_, i) => message(`m${i}`)));
+    // Only the bottom of the list was ever rendered and measured.
+    for (let index = 30; index < 50; index += 1) {
+      engine.measureItem(index, 40);
+    }
+    engine.takeScrollAdjustment();
+
+    // Scrolling up reveals rows 28 and 29, still at their 40px estimate.
+    // Both mount and get measured in the same commit.
+    engine.updateScrollTop(1150);
+    engine.measureItem(28, 100); // +60
+    engine.measureItem(29, 10); // -30
+
+    // Row 30 — what the reader was looking at — must not move.
+    expect(engine.takeScrollAdjustment()).toBe(30);
+  });
+
+  it("a measured row overlapping the top edge keeps its top when it grows", () => {
+    const engine = chatEngine();
+    fill(engine, 50, 40);
+    engine.takeScrollAdjustment();
+    engine.updateScrollTop(820); // 20px into row 20
+
+    engine.measureItem(20, 90); // e.g. a long streamed message growing
+
+    expect(engine.takeScrollAdjustment()).toBe(0);
+  });
+
+  it("an in-place replacement keeps the measured height (default identity)", () => {
+    const engine = createListEngine<Message>({ defaultItemHeight: 40 });
+    engine.setViewportHeight(400);
+
+    const items = [message("a"), message("b"), message("c")];
+    engine.setData(items);
+    [50, 70, 90].forEach((height, index) => engine.measureItem(index, height));
+
+    // A streamed token: same position, new object, therefore new identity.
+    engine.setData([items[0]!, items[1]!, { ...items[2]!, text: "more" }]);
+
+    expect(engine.isMeasured(2)).toBe(true);
+    expect(engine.heightOf(2)).toBe(90);
+    expect(engine.totalListHeight()).toBe(210);
+  });
+
+  it("does not hand a height to a row that only moved or is new", () => {
+    const engine = createListEngine<Message>({ defaultItemHeight: 40 });
+    engine.setViewportHeight(400);
+
+    const items = [message("a"), message("b"), message("c")];
+    engine.setData(items);
+    [50, 70, 90].forEach((height, index) => engine.measureItem(index, height));
+
+    // Trim from the start: the survivors keep their own heights.
+    engine.setData(items.slice(1));
+    expect([engine.heightOf(0), engine.heightOf(1)]).toEqual([70, 90]);
+
+    // Prepend: the new row is unmeasured, the rest are untouched.
+    engine.setData([message("new"), ...items.slice(1)]);
+    expect(engine.isMeasured(0)).toBe(false);
+    expect([engine.heightOf(1), engine.heightOf(2)]).toEqual([70, 90]);
+  });
+
   it("transaction coalesces notifications", () => {
     const engine = chatEngine();
     let notifications = 0;
