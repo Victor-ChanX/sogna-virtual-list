@@ -173,6 +173,68 @@ describe("SognaVirtualList", () => {
     document.body.removeChild(parent);
   });
 
+  it("renders group headers inline and pins the current group's header", () => {
+    const root = createRoot(container);
+    const messages = Array.from({ length: 20 }, (_, index) => ({
+      id: String(index),
+      text: `message ${index}`,
+    }));
+
+    act(() => {
+      root.render(
+        <SognaVirtualListTestingContext.Provider
+          value={{ itemHeight: 20, viewportHeight: 100 }}
+        >
+          <SognaVirtualList<Message, null>
+            computeItemKey={({ data }) => data.id}
+            // Groups of five: 0-4, 5-9, …
+            computeItemGroup={({ data }) => Math.floor(Number(data.id) / 5)}
+            GroupHeader={({ group, sticky }) => (
+              <div data-group={group} data-sticky={String(sticky)} />
+            )}
+            initialData={messages}
+            ItemContent={ItemContent}
+          />
+        </SognaVirtualListTestingContext.Provider>,
+      );
+    });
+
+    const scroller = container.querySelector<HTMLElement>(
+      '[data-testid="sogna-virtual-list-scroller"]',
+    )!;
+    const headers = (sticky: boolean) =>
+      Array.from(
+        scroller.querySelectorAll<HTMLElement>(`[data-sticky="${sticky}"]`),
+      ).map((header) => header.dataset.group);
+    const scrollTo = (top: number) =>
+      act(() => {
+        scroller.scrollTop = top;
+        scroller.dispatchEvent(new Event("scroll"));
+      });
+
+    // Rows 0-5 are rendered (row 5 touches the bottom edge): an inline
+    // header for each group that starts among them. The first group's own
+    // header is on screen, so nothing is pinned.
+    expect(headers(false)).toEqual(["0", "1"]);
+    expect(headers(true)).toEqual([]);
+
+    // Row 1 is under the top edge: group 0's inline header has scrolled away.
+    scrollTo(30);
+    expect(headers(true)).toEqual(["0"]);
+    expect(headers(false)).toEqual(["1"]);
+
+    // Row 5, the start of group 1, sits exactly on the top edge.
+    scrollTo(100);
+    expect(headers(true)).toEqual([]);
+    expect(headers(false)).toEqual(["1", "2"]);
+
+    // Deep inside group 1.
+    scrollTo(130);
+    expect(headers(true)).toEqual(["1"]);
+
+    act(() => root.unmount());
+  });
+
   it("uses top-down message flow by default", () => {
     const root = createRoot(container);
 

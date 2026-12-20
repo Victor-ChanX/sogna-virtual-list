@@ -624,3 +624,135 @@ for (const scroller of ["window", "parent"]) {
     });
   });
 }
+
+interface GroupState {
+  /** Row wrappers in list order, each with the group header it contains. */
+  rows: { id: string; top: number; bottom: number; inlineGroup: string | null }[];
+  /** Inline headers in list order. */
+  inline: { group: string; top: number; bottom: number }[];
+  /** Headers pinned to the top of the viewport (at most one is expected). */
+  pinned: { group: string; top: number; bottom: number }[];
+}
+
+const groupState = (page: Page): Promise<GroupState> =>
+  page.evaluate(() => {
+    const origin = window.__e2e!.viewportTop();
+    const box = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+
+      return { top: rect.top - origin, bottom: rect.bottom - origin };
+    };
+    const headers = (sticky: "0" | "1") =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          `.group-header[data-sticky="${sticky}"]`,
+        ),
+      ).map((header) => ({ group: header.dataset.group!, ...box(header) }));
+
+    return {
+      rows: Array.from(
+        document.querySelectorAll<HTMLElement>("[data-index]"),
+      ).map((wrapper) => ({
+        id: wrapper.querySelector<HTMLElement>(".row")!.dataset.id!,
+        inlineGroup:
+          wrapper.querySelector<HTMLElement>(".group-header")?.dataset.group ??
+          null,
+        ...box(wrapper),
+      })),
+      inline: headers("0"),
+      pinned: headers("1"),
+    };
+  });
+
+for (const scroller of ["own", "window"]) {
+  test.describe(`group headers (scroller: ${scroller})`, () => {
+    const GROUP = 4;
+    // In the window mode a banner sits above the list.
+    const LEAD = scroller === "window" ? 180 : 0;
+    const groupOf = (id: string) => String(Math.floor(Number(id.slice(1)) / GROUP));
+
+    test("an inline header sits above the first item of each group", async ({
+      page,
+    }) => {
+      await open(page, { scroller, count: 200, groups: GROUP });
+
+      const state = await groupState(page);
+
+      expect(state.rows.length).toBeGreaterThan(GROUP);
+      for (const row of state.rows) {
+        const first = Number(row.id.slice(1)) % GROUP === 0;
+
+        expect(row.inlineGroup).toBe(first ? groupOf(row.id) : null);
+      }
+
+      // The header is part of its row, so rows still tile without gaps.
+      expect(Math.abs(state.rows[0]!.top - LEAD)).toBeLessThanOrEqual(PX);
+      for (let index = 1; index < state.rows.length; index += 1) {
+        expect(
+          Math.abs(state.rows[index]!.top - state.rows[index - 1]!.bottom),
+        ).toBeLessThanOrEqual(PX);
+      }
+
+      // At the very top the first group's own header is on screen: nothing
+      // is pinned over it.
+      expect(state.pinned).toHaveLength(0);
+    });
+
+    test("the pinned header names the current group and is pushed out by the next", async ({
+      page,
+    }) => {
+      await open(page, { scroller, count: 200, groups: GROUP });
+
+      let pinnedSeen = 0;
+      let pushedSeen = 0;
+
+      // Small, odd steps so the viewport's top edge lands in every kind of
+      // place: mid-group, just before a header, on a header, just after one.
+      for (let step = 0; step < 70; step += 1) {
+        await wheel(page, 53);
+
+        const state = await groupState(page);
+        const current = state.rows.find(
+          (row) => row.top <= 0.5 && row.bottom > 0.5,
+        );
+
+        expect(state.pinned.length).toBeLessThanOrEqual(1);
+        if (!current) {
+          // The list has not reached the top of the viewport yet.
+          expect(state.pinned).toHaveLength(0);
+          continue;
+        }
+
+        const pinned = state.pinned[0];
+        const ownHeaderOnScreen =
+          current.inlineGroup !== null && current.top >= -0.5;
+
+        if (ownHeaderOnScreen) {
+          expect(pinned).toBeUndefined();
+          continue;
+        }
+
+        expect(pinned).toBeDefined();
+        expect(pinned!.group).toBe(groupOf(current.id));
+        pinnedSeen += 1;
+
+        // Never below the top edge, and never over the next group's header.
+        expect(pinned!.top).toBeLessThanOrEqual(PX);
+
+        const height = pinned!.bottom - pinned!.top;
+        const next = state.inline.find((header) => header.top > 0.5);
+
+        if (next && next.top < height) {
+          expect(Math.abs(pinned!.bottom - next.top)).toBeLessThanOrEqual(PX);
+          pushedSeen += 1;
+        } else {
+          expect(Math.abs(pinned!.top)).toBeLessThanOrEqual(PX);
+        }
+      }
+
+      // The walk must actually have exercised both states.
+      expect(pinnedSeen).toBeGreaterThan(30);
+      expect(pushedSeen).toBeGreaterThan(0);
+    });
+  });
+}

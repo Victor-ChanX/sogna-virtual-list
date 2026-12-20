@@ -7,6 +7,7 @@ import React, {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
 
@@ -37,13 +38,8 @@ import type {
   ScrollModifier,
   SognaVirtualListMethods,
   SognaVirtualListProps,
+  VisibleItem,
 } from "../types";
-
-// Minimal ambient declaration so we can gate dev warnings on NODE_ENV without
-// depending on @types/node. Bundlers typically inline the value.
-declare const process:
-  | { env?: { NODE_ENV?: string | undefined } | undefined }
-  | undefined;
 
 // useLayoutEffect warns during SSR; fall back to useEffect on the server.
 const useIsomorphicLayoutEffect =
@@ -182,6 +178,9 @@ function SognaVirtualListInner<Data, Context>(
     data: controlledData,
     itemIdentity = identity<Data>,
     enforceStickyFooterAtBottom = false,
+    computeItemGroup,
+    GroupHeader = null,
+    stickyGroupHeader = true,
     style,
     ...restProps
   } = props;
@@ -1064,6 +1063,84 @@ function SognaVirtualListInner<Data, Context>(
     };
   }, [smoothScroll]);
 
+  // --- group headers ---
+  const [stickyGroupHeight, setStickyGroupHeight] = useState(0);
+  const stickyGroupRef = useRef<HTMLDivElement | null>(null);
+
+  const groupingEnabled = GroupHeader !== null && computeItemGroup !== undefined;
+  const groupOf = (data: Data, index: number): React.Key | null =>
+    computeItemGroup?.({ data, index, context }) ?? null;
+  /** An item starts a group when the item before it is in another one. */
+  const startsGroup = (item: VisibleItem<Data>) => {
+    const group = groupOf(item.data, item.index);
+    if (group === null) return false;
+
+    return (
+      item.prevData === null ||
+      !Object.is(group, groupOf(item.prevData, item.index - 1))
+    );
+  };
+
+  // The header pinned to the top belongs to the group of the row under the
+  // viewport's top edge. It is not shown while that group's own inline header
+  // is still on screen, and the next group's inline header pushes it out
+  // instead of sliding underneath it.
+  let stickyGroup: {
+    group: React.Key;
+    item: VisibleItem<Data>;
+    push: number;
+  } | null = null;
+
+  if (groupingEnabled && stickyGroupHeader) {
+    const top = engine.visibleListTop();
+    const items = snapshot.visibleItems;
+    let currentAt = -1;
+
+    for (let i = 0; i < items.length; i += 1) {
+      if ((items[i] as VisibleItem<Data>).offset > top + 0.5) break;
+      currentAt = i;
+    }
+
+    const current = currentAt === -1 ? null : (items[currentAt] as VisibleItem<Data>);
+    const group = current ? groupOf(current.data, current.index) : null;
+    const inlineHeaderOnScreen =
+      current !== null && startsGroup(current) && current.offset >= top - 0.5;
+
+    if (current !== null && group !== null && !inlineHeaderOnScreen) {
+      let push = 0;
+
+      for (let i = currentAt + 1; i < items.length; i += 1) {
+        const next = items[i] as VisibleItem<Data>;
+
+        if (startsGroup(next)) {
+          push = Math.min(0, next.offset - top - stickyGroupHeight);
+          break;
+        }
+      }
+
+      stickyGroup = { group, item: current, push };
+    }
+  }
+
+  const stickyGroupShown = stickyGroup !== null;
+  useIsomorphicLayoutEffect(() => {
+    const element = stickyGroupRef.current;
+    if (!element) return;
+
+    const measure = () =>
+      setStickyGroupHeight(element.getBoundingClientRect().height);
+    measure();
+
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [stickyGroupShown]);
+
+  const stickyHeaderHeight = engine.chromeHeights().stickyHeader;
+
   const ScrollTag = ScrollElement as ScrollElementComponent<Context> | "div";
   const renderedContext = context;
   const Empty = EmptyPlaceholder as ContextAwareComponent<Context> | null;
@@ -1117,6 +1194,38 @@ function SognaVirtualListInner<Data, Context>(
               </StickyHeaderWrapperProp>
             ) : null}
 
+            {stickyGroup && GroupHeader ? (
+              // Zero-height and sticky: it takes no room in the scrolling
+              // content, and its child overflows downward over the rows.
+              <div
+                data-testid="sogna-virtual-list-sticky-group"
+                style={{
+                  height: 0,
+                  overflowAnchor: "none",
+                  position: "sticky",
+                  top: stickyHeaderHeight,
+                  zIndex: 1,
+                }}
+              >
+                <div
+                  ref={stickyGroupRef}
+                  style={{
+                    transform: stickyGroup.push
+                      ? `translateY(${stickyGroup.push}px)`
+                      : undefined,
+                  }}
+                >
+                  <GroupHeader
+                    context={renderedContext}
+                    data={stickyGroup.item.data}
+                    group={stickyGroup.group}
+                    index={stickyGroup.item.index}
+                    sticky
+                  />
+                </div>
+              </div>
+            ) : null}
+
             {listContentVisible ? (
               <div
                 ref={listRef}
@@ -1162,6 +1271,16 @@ function SognaVirtualListInner<Data, Context>(
                         width: "100%",
                       }}
                     >
+                      {groupingEnabled && GroupHeader && startsGroup(item) ? (
+                        // Inside the row, so its height is measured with it.
+                        <GroupHeader
+                          context={renderedContext}
+                          data={item.data as Data}
+                          group={groupOf(item.data, item.index) as React.Key}
+                          index={item.index}
+                          sticky={false}
+                        />
+                      ) : null}
                       <ItemContent
                         context={renderedContext}
                         data={item.data as Data}

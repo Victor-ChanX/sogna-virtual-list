@@ -138,6 +138,12 @@ export interface ListEngine<Data> {
 
   // --- queries ---
   getLocation(): ListScrollLocation;
+  /**
+   * List coordinate of the first pixel a reader can see: the viewport's top
+   * edge, or the bottom edge of the sticky header once that has stuck. 0
+   * while the list's own top edge is still on screen.
+   */
+  visibleListTop(): number;
   /** Scroller-coordinate offset of an item's top (chrome included). */
   scrollerOffsetOf(index: number): number;
   heightOf(index: number): number;
@@ -823,6 +829,12 @@ export function createListEngine<Data>(
 
     getLocation() {
       return location;
+    },
+    visibleListTop() {
+      // The sticky header takes up flow space above the list, so once it is
+      // stuck the list coordinate under its bottom edge is the scroll
+      // position minus the in-flow header only.
+      return Math.max(0, scrollTop - chrome.header - shortListOffset());
     },
     scrollerOffsetOf(index) {
       return listStartOffset() + shortListOffset() + tree.prefixSum(index);

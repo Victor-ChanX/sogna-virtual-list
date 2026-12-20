@@ -19,6 +19,8 @@
  * - `scroller`  `own` (default) | `window` | `parent` — what scrolls. The
  *               external modes put a banner above the list, as a real page
  *               would have.
+ * - `groups`    group size; when set, every N consecutive messages form a
+ *               group with a header (default 0, no grouping)
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -85,6 +87,7 @@ const overscan = Number(params.get("overscan") ?? 0);
 const autoloadPages = Number(params.get("autoload") ?? 0);
 const strict = params.get("strict") === "1";
 const scrollerMode = params.get("scroller") ?? "own";
+const groupSize = Number(params.get("groups") ?? 0);
 
 /** Height of the banner above the list in the external-scroller modes. */
 export const BANNER_HEIGHT = 180;
@@ -138,6 +141,22 @@ function range(from: number, to: number): Message[] {
 }
 
 const itemIdentity = (message: Message) => message.id;
+
+/** The group a message belongs to: its number on the axis, in blocks. */
+const groupOfMessage = (message: Message) =>
+  Math.floor(Number(message.id.slice(1)) / groupSize);
+
+function GroupHeader({ group, sticky }: { group: React.Key; sticky: boolean }) {
+  return (
+    <div
+      className="group-header"
+      data-group={group}
+      data-sticky={sticky ? "1" : "0"}
+    >
+      Group {group}
+    </div>
+  );
+}
 
 function Row({ data }: { data: Message }) {
   return (
@@ -425,6 +444,13 @@ function App() {
       increaseViewportBy={overscan}
       computeItemKey={({ data }) => data.id}
       {...(identityMode === "id" ? { itemIdentity } : {})}
+      {...(groupSize > 0
+        ? {
+            computeItemGroup: ({ data }: { data: Message }) =>
+              groupOfMessage(data),
+            GroupHeader,
+          }
+        : {})}
       {...(scrollerMode === "window" ? { useWindowScroll: true } : {})}
       {...(scrollerMode === "parent" ? { customScrollParent: parent } : {})}
       ItemContent={Row}

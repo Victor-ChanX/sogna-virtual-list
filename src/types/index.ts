@@ -167,6 +167,24 @@ export type ItemContent<
   context: Context;
 }>;
 
+/**
+ * Renders a group header. It is used in two places: inline, above the first
+ * item of each group (`sticky: false`), and pinned to the top of the viewport
+ * for the group the reader is currently in (`sticky: true`).
+ */
+export type GroupHeaderContent<
+  Data = unknown,
+  Context = unknown,
+> = React.ComponentType<{
+  /** The value `computeItemGroup` returned for this group's items. */
+  group: React.Key;
+  /** The item the header is shown for: the group's first item when inline. */
+  data: Data;
+  index: number;
+  sticky: boolean;
+  context: Context;
+}>;
+
 export type ScrollElementComponent<Context = unknown> = React.ComponentType<
   React.HTMLProps<HTMLDivElement> & {
     context?: Context;
@@ -243,6 +261,24 @@ export interface SognaVirtualListProps<Data, Context> extends ScrollerProps {
   data?: DataWithScrollModifier<Data> | null | undefined;
   itemIdentity?: (item: Data) => unknown;
   enforceStickyFooterAtBottom?: boolean;
+  /**
+   * Group consecutive items, e.g. chat messages by day. Adjacent items for
+   * which this returns the same value belong to one group; return `null` or
+   * `undefined` for an item that belongs to none. Has no effect without
+   * `GroupHeader`.
+   */
+  computeItemGroup?: (params: {
+    data: Data;
+    index: number;
+    context: Context;
+  }) => React.Key | null | undefined;
+  /**
+   * Header shown above the first item of every group, and pinned to the top
+   * of the viewport for the group currently being read.
+   */
+  GroupHeader?: GroupHeaderContent<Data, Context>;
+  /** Pin the current group's header to the top of the viewport. Default true. */
+  stickyGroupHeader?: boolean;
   /**
    * Virtualize against the window instead of an own scroller: the list is a
    * plain block in the page and the document scrolls. Other content may sit

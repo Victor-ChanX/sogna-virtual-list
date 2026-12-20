@@ -21,6 +21,7 @@ export type {
   DataMethods,
   DataWithScrollModifier,
   FooterWrapperComponent,
+  GroupHeaderContent,
   HeaderWrapperComponent,
   ItemContent,
   ItemLocation,
