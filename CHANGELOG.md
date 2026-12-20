@@ -1,6 +1,19 @@
 # Changelog
 
+## 0.4.1
+
+A repackaged 0.4.0. **Use this instead of 0.4.0**, which was published without
+its build output (`dist/`) and cannot be imported. The code is identical.
+
+### Fixed
+
+- The package contains `dist/` again.
+- Publishing now stops if an entry point named in `package.json` is missing
+  right after the tarball is packed (`postpack`).
+
 ## 0.4.0
+
+> Broken on npm — published without `dist/`. Install 0.4.1.
 
 Two features that widen where the list can be used, and four fixes found by a
 new real-browser test suite. No breaking changes.
