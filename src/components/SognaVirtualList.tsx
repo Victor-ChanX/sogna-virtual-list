@@ -196,6 +196,9 @@ function SognaVirtualListInner<Data, Context>(
   const externalScroller: ExternalScroller | null =
     customScrollParent ??
     (useWindowScroll && typeof window !== "undefined" ? window : null);
+  // Decided from the props alone, not from whether a window exists: the
+  // server has none, and the markup it renders must match the client's.
+  const scrollsExternally = customScrollParent !== null || useWindowScroll;
 
   const testingContext = useContext(SognaVirtualListTestingContext);
   const shortSizeAlign =
@@ -1156,12 +1159,12 @@ function SognaVirtualListInner<Data, Context>(
             {...scrollerProps}
             ref={scrollerRef}
             data-testid="sogna-virtual-list-scroller"
-            onScroll={externalScroller ? undefined : handleScroll}
+            onScroll={scrollsExternally ? undefined : handleScroll}
             style={{
               boxSizing: "border-box",
               // With an external scroller the root is a plain block in
               // someone else's scrolling content.
-              ...(externalScroller
+              ...(scrollsExternally
                 ? null
                 : { overflowY: "auto", overscrollBehavior: "contain" }),
               ...style,

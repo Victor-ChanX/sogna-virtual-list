@@ -27,9 +27,15 @@ items, and jumping to a known item.
 - `onStartReached`/`onEndReached` edge-triggered callbacks built for infinite
   history loading (no refire during prepend compensation).
 - Imperative data and scroll methods through a forwarded ref or hook.
+- Scrolls in its own box, with the window, or inside any ancestor element that
+  scrolls.
+- Group headers for date separators: inline above each group, and pinned to the
+  top for the group being read.
 - Header, footer, sticky header, sticky footer, empty state, and custom scroller
   slots.
 - SSR-safe and React `StrictMode`-safe.
+- Tested in real browsers: a Playwright suite checks, frame by frame, that
+  content does not jump in Chromium, Firefox, and WebKit.
 - TypeScript declarations generated from the source.
 - No runtime dependency beyond React and React DOM.
 
@@ -53,10 +59,6 @@ npm install react react-dom
   support). The published package itself has no Node requirement beyond
   `engines` — it has no runtime dependency other than React.
 - A browser environment with `ResizeObserver`.
-
-The list always owns its own scroller. Virtualizing against the window or an
-arbitrary ancestor element is not supported — see
-[#1](https://github.com/Victor-ChanX/sogna-virtual-list/issues/1).
 
 ## Basic Usage
 
@@ -145,6 +147,11 @@ function StreamingChat({ messages }: { messages: Message[] }) {
 }
 ```
 
+The streamed message is a new object on every token. The list recognizes an
+item replaced in place and keeps its measured height, so this works without
+further setup. If your updates also reorder or rebuild the array, pass
+`itemIdentity={(message) => message.id}` so heights follow items by id.
+
 ## Loading Older Items
 
 Use the `prepend` scroll modifier when older items are inserted before the
@@ -178,6 +185,90 @@ semantics. A parent re-render that recreates the `{ data }` wrapper object
 around the same array does not re-apply the modifier; passing a new array does.
 You do not need to memoize the wrapper — memoize the array itself, which chat
 state usually does naturally.
+
+## Scrolling With The Window Or A Parent
+
+By default the list is its own scroll container, so it needs a height. Two
+props hand scrolling to something else; other content can sit above and below
+the list in both cases.
+
+`useWindowScroll` makes the list a plain block in the page and lets the
+document scroll:
+
+```tsx
+<main>
+  <PageHeader />
+  <SognaVirtualList<Message, null>
+    useWindowScroll
+    data={{ data: messages }}
+    context={null}
+    computeItemKey={({ data }) => data.id}
+    ItemContent={({ data }) => <div>{data.text}</div>}
+  />
+</main>
+```
+
+`customScrollParent` uses an ancestor element that scrolls (it needs
+`overflow-y: auto` or `scroll` and a bounded height). Keep the element in
+state so the list re-renders once it exists; while it is `null` the list falls
+back to its own scroller.
+
+```tsx
+function Panel({ messages }: { messages: Message[] }) {
+  const [parent, setParent] = useState<HTMLElement | null>(null);
+
+  return (
+    <div ref={setParent} style={{ height: 480, overflowY: "auto" }}>
+      <PanelHeader />
+      {parent ? (
+        <SognaVirtualList<Message, null>
+          customScrollParent={parent}
+          data={{ data: messages }}
+          context={null}
+          computeItemKey={({ data }) => data.id}
+          ItemContent={({ data }) => <div>{data.text}</div>}
+        />
+      ) : null}
+    </div>
+  );
+}
+```
+
+Everything else — following a stream, anchoring on prepend, `scrollToItem`,
+the start/end callbacks — works the same in all three modes.
+`scrollerElement()` returns whichever element actually scrolls. One limit: if
+content above the list changes height without a scroll or resize, the list
+picks up its new position on the next one.
+
+## Group Headers
+
+Group consecutive items — chat messages by day, typically — with
+`computeItemGroup` and render a header with `GroupHeader`. Adjacent items that
+return the same value form a group.
+
+```tsx
+<SognaVirtualList<Message, null>
+  data={{ data: messages }}
+  context={null}
+  computeItemKey={({ data }) => data.id}
+  computeItemGroup={({ data }) => data.sentAt.slice(0, 10)} // "2026-05-06"
+  GroupHeader={({ group, sticky }) => (
+    <div className={sticky ? "day day-pinned" : "day"}>{group}</div>
+  )}
+  ItemContent={({ data }) => <div>{data.text}</div>}
+  style={{ height: 480 }}
+/>
+```
+
+The header appears in two places: inline above the first item of each group
+(`sticky` is `false`), and pinned to the top of the viewport for the group
+being read (`sticky` is `true`). The pinned copy hides while its group's own
+header is on screen and is pushed out by the next group's header. Give it an
+opaque background so rows do not show through, or pass
+`stickyGroupHeader={false}` to keep only the inline headers.
+
+This is meant for separators, not as a grouped-list mode: there is no
+collapsing and no group-level scroll method.
 
 ## Imperative API
 
@@ -322,8 +413,16 @@ Core props:
 - `shortSizeAlign`: `"top"`, `"bottom"`, or `"bottom-smooth"`. Overrides the
   alignment implied by `messageFlow`.
 - `increaseViewportBy`: extra pixels rendered above and below the viewport.
-- `itemIdentity`: identity resolver used by item-size cache logic.
+- `itemIdentity`: what makes an item "the same item" across data changes;
+  measured heights are cached by it. Defaults to the object itself — pass
+  `(item) => item.id` when items are recreated.
 - `enforceStickyFooterAtBottom`: keeps the sticky footer pinned when possible.
+- `useWindowScroll`: scroll with the window instead of an own scroller.
+- `customScrollParent`: scroll inside the given ancestor element.
+- `computeItemGroup` / `GroupHeader`: group consecutive items and render a
+  header for each group.
+- `stickyGroupHeader`: pin the current group's header to the top (default
+  `true`).
 
 ## Testing
 

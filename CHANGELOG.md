@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.4.0
+
+Two features that widen where the list can be used, and four fixes found by a
+new real-browser test suite. No breaking changes.
+
+### Added
+
+- `useWindowScroll` and `customScrollParent`: virtualize against the window or
+  an ancestor element that scrolls, with other content above and below the
+  list. Streaming, prepend anchoring, `scrollToItem` and the start/end
+  callbacks behave the same as with the list's own scroller. Server-rendered
+  markup matches the client's in both modes.
+  ([#1](https://github.com/Victor-ChanX/sogna-virtual-list/issues/1))
+- Group headers — `computeItemGroup`, `GroupHeader`, `stickyGroupHeader` — for
+  date separators: inline above each group's first item, and pinned to the top
+  of the viewport for the group being read. The next group's header pushes the
+  pinned one out. Exported type: `GroupHeaderContent`.
+  ([#9](https://github.com/Victor-ChanX/sogna-virtual-list/issues/9))
+- A Playwright suite that drives the list in Chromium, Firefox and WebKit with
+  real text layout and wheel input, sampling row positions every animation
+  frame. It runs in CI next to the jsdom unit suite.
+- A Simplified Chinese README (`README.zh-CN.md`).
+
+### Fixed
+
+- `onStartReached` no longer fires while a bottom-up list mounts, which made a
+  chat load a page of history every time it was opened.
+  ([#4](https://github.com/Victor-ChanX/sogna-virtual-list/issues/4))
+- A streamed message keeps its measured height when `itemIdentity` is left at
+  its default. Following the README's streaming example used to leave the list
+  tens of pixels too long or too short under the message until its text
+  wrapped. ([#5](https://github.com/Victor-ChanX/sogna-virtual-list/issues/5))
+- Interrupting a smooth scroll with the wheel, a touch or the keyboard no
+  longer jumps to the scroll's target on the next update.
+  ([#6](https://github.com/Victor-ChanX/sogna-virtual-list/issues/6))
+- Scrolling up through rows that were never measured no longer makes the
+  visible content jump with the default `increaseViewportBy` of 0.
+  ([#7](https://github.com/Victor-ChanX/sogna-virtual-list/issues/7))
+
+### Changed
+
+- "At bottom" is computed from the real position of the list's end. A list
+  whose top edge is still on screen below a `Header` is no longer reported as
+  at the bottom while its last item is out of view.
+- The development warning for `useWindowScroll` / `customScrollParent` is
+  gone, since both are now implemented.
+
 ## 0.3.0
 
 Public-API cleanup ahead of open-sourcing the repository. No behavior changes.
