@@ -19,6 +19,7 @@
  * - `scroller`  `own` (default) | `window` | `parent` — what scrolls. The
  *               external modes put a banner above the list, as a real page
  *               would have.
+ * - `pad`       padding in px on the list's own scroller (default 0)
  * - `groups`    group size; when set, every N consecutive messages form a
  *               group with a header (default 0, no grouping)
  */
@@ -88,6 +89,7 @@ const autoloadPages = Number(params.get("autoload") ?? 0);
 const strict = params.get("strict") === "1";
 const scrollerMode = params.get("scroller") ?? "own";
 const groupSize = Number(params.get("groups") ?? 0);
+const scrollerPadding = Number(params.get("pad") ?? 0);
 
 /** Height of the banner above the list in the external-scroller modes. */
 export const BANNER_HEIGHT = 180;
@@ -458,7 +460,11 @@ function App() {
       onEndReached={() => {
         driver.counters.endReached += 1;
       }}
-      style={scrollerMode === "own" ? { height: "100%", width: "100%" } : {}}
+      style={
+        scrollerMode === "own"
+          ? { height: "100%", width: "100%", padding: `${scrollerPadding}px 0` }
+          : {}
+      }
     />
   );
 
