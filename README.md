@@ -6,6 +6,8 @@
 [![npm](https://img.shields.io/npm/v/sogna-virtual-list.svg)](https://www.npmjs.com/package/sogna-virtual-list)
 [![license](https://img.shields.io/npm/l/sogna-virtual-list.svg)](./LICENSE)
 
+**Documentation and live examples: [sogna.dev](https://sogna.dev)**
+
 A lightweight React virtual list for chat, feeds, logs, and dynamic-height
 message UIs.
 
