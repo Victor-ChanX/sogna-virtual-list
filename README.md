@@ -306,6 +306,16 @@ semantics (`-1` is the last item). For smooth scrolls, an optional `done`
 callback fires when the animation actually completes; it does not fire if the
 user interrupts the scroll or a newer scroll supersedes it.
 
+`behavior` is `"smooth"`, `"auto"`, `"instant"`, or a function that returns
+your own duration in milliseconds and easing curve:
+
+```tsx
+ref.current?.scrollToItem({
+  index: "LAST",
+  behavior: () => ({ duration: 300, easing: (t) => 1 - (1 - t) ** 3 }),
+});
+```
+
 Use `useSognaVirtualListMethods` from inside the list tree:
 
 ```tsx
@@ -434,15 +444,16 @@ Core props:
 
 ## Testing
 
+The test helpers live in their own entry point, `sogna-virtual-list/testing`,
+so they never end up in an application bundle.
+
 `SognaVirtualListTestingContext` lets tests provide deterministic viewport and
 item sizes. `getItemHeight` (optional) resolves heterogeneous per-item heights;
 it takes precedence over the flat `itemHeight`.
 
 ```tsx
-import {
-  SognaVirtualList,
-  SognaVirtualListTestingContext,
-} from "sogna-virtual-list";
+import { SognaVirtualList } from "sogna-virtual-list";
+import { SognaVirtualListTestingContext } from "sogna-virtual-list/testing";
 
 render(
   <SognaVirtualListTestingContext.Provider
@@ -465,13 +476,21 @@ For jsdom, `installTestHarness` installs a controllable `ResizeObserver` mock
 and an `Element.scrollTo` stub, and lets tests simulate streaming growth:
 
 ```ts
-import { installTestHarness } from "sogna-virtual-list";
+import { installTestHarness } from "sogna-virtual-list/testing";
 
 const harness = installTestHarness();
 // ...render, interact...
 harness.resize(rowElement, 120); // the row grew to 120px
 harness.restore();
 ```
+
+## Versioning
+
+From 1.0, the package follows [semantic versioning](https://semver.org/):
+everything exported from `sogna-virtual-list` and `sogna-virtual-list/testing`
+is public API, and it only changes incompatibly in a new major version.
+Upgrading from 0.x? See
+[the 1.0.0 changelog entry](./CHANGELOG.md#100) for the three changes to make.
 
 ## Development
 

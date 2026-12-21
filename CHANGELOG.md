@@ -1,5 +1,74 @@
 # Changelog
 
+## 1.0.0
+
+The first stable release. From here on the package follows semantic
+versioning: everything exported from `sogna-virtual-list` and
+`sogna-virtual-list/testing` is public API, and only a new major version
+changes it incompatibly.
+
+There are no new features. This release settles the API, fixes packaging for
+TypeScript CommonJS projects, and fixes one layout bug.
+
+### Upgrading from 0.4
+
+Three changes, and only if they apply to you:
+
+1. **Test helpers moved.** Import `SognaVirtualListTestingContext`,
+   `installTestHarness`, `TestHarness` and `SognaVirtualListTestingContextValue`
+   from `sogna-virtual-list/testing` instead of `sogna-virtual-list`.
+
+   ```diff
+   - import { installTestHarness } from "sogna-virtual-list";
+   + import { installTestHarness } from "sogna-virtual-list/testing";
+   ```
+
+2. **Custom scroll animations take milliseconds.** A `behavior` function now
+   returns `{ duration, easing }` with `duration` in milliseconds, instead of
+   `{ animationFrameCount, easing }`. Multiply the old frame count by 16.7.
+
+   ```diff
+   - behavior: () => ({ animationFrameCount: 18, easing })
+   + behavior: () => ({ duration: 300, easing })
+   ```
+
+3. **No `computeItemKey`? Add one.** Nothing breaks without it, but rows are
+   then keyed by index and remount on every prepend; development builds now
+   warn about it once.
+
+### Breaking
+
+- The test helpers moved to the `sogna-virtual-list/testing` entry point, so
+  they no longer ship in application bundles.
+- A custom `ScrollBehavior` function returns `duration` in milliseconds. The
+  old frame count assumed 60 fps, which was wrong on 120 Hz screens.
+
+### Fixed
+
+- **TypeScript with CommonJS:** projects using `node16` or `nodenext`
+  resolution got ES module types for a CommonJS file. Each entry point now has
+  `.d.cts` declarations for `require`. arethetypeswrong reports no problems
+  under any resolution mode.
+- **Reading the package manifest:** `sogna-virtual-list/package.json` is now
+  exported, so tools that read it no longer fail.
+- **Padding on the list's scroller:** a bottom-up list no longer stops short
+  of the bottom and cuts off the last message, and a short conversation no
+  longer sits under the bottom padding.
+
+### Added
+
+- A development-only warning, once per page, when `computeItemKey` is missing.
+- A phone test suite in Pixel 7 and iPhone 15 profiles: touch input, phone
+  viewports, pixel densities of 2.625 and 3, and real touch flings with
+  momentum in Chromium.
+- CONTRIBUTING, SECURITY, issue forms, and a comparison with other virtual
+  lists (`docs/comparison.md`).
+
+### Changed
+
+- The React peer range is written as `>=18`. It accepts the same versions as
+  before.
+
 ## 0.4.1
 
 A repackaged 0.4.0. **Use this instead of 0.4.0**, which was published without

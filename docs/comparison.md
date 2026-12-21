@@ -50,7 +50,7 @@ its [chat guide](https://tanstack.com/virtual/latest/docs/chat);
 
 ## Where sogna-virtual-list is the weaker choice
 
-- **It is young.** It is at 0.x with one maintainer. react-virtuoso and
+- **It is young.** 1.0 is recent, and there is one maintainer. react-virtuoso and
   TanStack Virtual have had years of bug reports from a large number of
   applications; this library has not. It has been used in the maintainer's
   own projects, but that is a much smaller sample.
