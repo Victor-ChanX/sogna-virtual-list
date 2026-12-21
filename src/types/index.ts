@@ -1,7 +1,13 @@
 import type React from "react";
 
+/** An easing curve: maps progress in time (0–1) to progress in distance. */
 export type BezierFunction = (x: number) => number;
 
+/**
+ * How a scroll moves. "smooth" animates over 160–500 ms depending on the
+ * distance; "auto" and "instant" jump. A function returns your own duration,
+ * in milliseconds, and easing curve for a given start and target.
+ */
 export type ScrollBehavior =
   | "smooth"
   | "auto"
@@ -10,7 +16,8 @@ export type ScrollBehavior =
       currentTop: number,
       targetTop: number,
     ) => {
-      animationFrameCount: number;
+      /** Duration of the animation, in milliseconds. */
+      duration: number;
       easing: BezierFunction;
     });
 

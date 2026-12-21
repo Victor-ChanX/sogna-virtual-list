@@ -218,7 +218,7 @@ describe("createSmoothScrollController", () => {
     expect(fake.pendingFrames).toBe(0);
   });
 
-  it("supports the legacy frame-count custom behavior", () => {
+  it("supports a custom behavior with its own duration and easing", () => {
     const fake = fakeEnvironment();
     const element = fakeScroller();
     const { control } = controller(element, fake.env);
@@ -228,7 +228,7 @@ describe("createSmoothScrollController", () => {
       expect(targetTop).toBe(300);
 
       return {
-        animationFrameCount: 10, // ≈ 167ms at the assumed 60fps
+        duration: 166, // milliseconds
         easing: (x: number) => x, // linear
       };
     };
