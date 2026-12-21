@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1
+
+Documentation and package metadata only; the code is unchanged.
+
+- The documentation site with live examples is at https://sogna.dev
+  (Chinese at https://sogna.dev/zh/). Both READMEs link to it, and it is the
+  package's homepage on npm.
+- More precise npm keywords.
+
 ## 1.0.0
 
 The first stable release. From here on the package follows semantic

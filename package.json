@@ -1,6 +1,6 @@
 {
   "name": "sogna-virtual-list",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A lightweight React virtual list tuned for chat, feeds, and dynamic-height message UIs.",
   "license": "MIT",
   "author": "Victor Chan",
@@ -54,17 +54,25 @@
   "bugs": {
     "url": "https://github.com/Victor-ChanX/sogna-virtual-list/issues"
   },
-  "homepage": "https://github.com/Victor-ChanX/sogna-virtual-list#readme",
+  "homepage": "https://sogna.dev",
   "engines": {
     "node": ">=18"
   },
   "keywords": [
     "react",
-    "chat",
     "virtual-list",
+    "virtual-scroll",
     "virtualized",
+    "virtualization",
+    "chat",
+    "chat-ui",
+    "ai-chat",
+    "llm",
+    "streaming",
+    "messages",
     "dynamic-height",
-    "infinite-scroll"
+    "infinite-scroll",
+    "reverse-scroll"
   ],
   "publishConfig": {
     "access": "public"

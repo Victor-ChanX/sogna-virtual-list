@@ -6,6 +6,8 @@
 [![npm](https://img.shields.io/npm/v/sogna-virtual-list.svg)](https://www.npmjs.com/package/sogna-virtual-list)
 [![license](https://img.shields.io/npm/l/sogna-virtual-list.svg)](./LICENSE)
 
+**文档与在线示例：[sogna.dev/zh](https://sogna.dev/zh/)**
+
 一个轻量的 React 虚拟列表，面向聊天、信息流、日志以及高度不固定的消息类界面。
 
 `sogna-virtual-list` 让数据量大、变化频繁的列表保持流畅，并在常见的消息场景中
