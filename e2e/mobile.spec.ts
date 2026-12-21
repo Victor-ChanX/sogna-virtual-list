@@ -153,16 +153,32 @@ test.describe("phone", () => {
     });
 
     const client = await page.context().newCDPSession(page);
-    // Positive yDistance scrolls toward the top; repeated so the list reaches
-    // the top, loads history, and keeps going.
-    for (let fling = 0; fling < 3; fling += 1) {
-      await client.send("Input.synthesizeScrollGesture", {
+    const fling = () =>
+      client.send("Input.synthesizeScrollGesture", {
         x: 180,
         y: 300,
-        yDistance: 2400,
+        // Positive yDistance scrolls toward the top.
+        yDistance: 3000,
         speed: 4000,
         gestureSourceType: "touch",
       });
+    const scrollTop = () => page.evaluate(() => window.__e2e!.scrollerElement().scrollTop);
+    const loaded = () => page.evaluate(() => window.__e2e!.dataIds().length);
+
+    // How far one fling travels depends on the platform (momentum differs
+    // between macOS and Linux builds), so keep flinging until the list has
+    // reached the top and loaded history twice, within a limit.
+    const before = await scrollTop();
+    await fling();
+    await page.waitForTimeout(300);
+    test.skip(
+      (await scrollTop()) === before && (await loaded()) === 40,
+      "this Chromium build does not scroll on synthesized touch gestures",
+    );
+
+    for (let attempt = 0; attempt < 10 && (await loaded()) < 80; attempt += 1) {
+      await fling();
+      await page.waitForTimeout(250);
     }
     await page.waitForTimeout(800);
     await settle(page);
