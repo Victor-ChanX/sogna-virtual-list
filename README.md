@@ -39,6 +39,14 @@ items, and jumping to a known item.
 - TypeScript declarations generated from the source.
 - No runtime dependency beyond React and React DOM.
 
+## How It Compares
+
+Pick this library for chat-style lists in React under the MIT license. For
+grids, tables, horizontal lists, other frameworks, the smallest bundle, or
+lists of a hundred thousand items that change at token rate, another library
+is the better choice — [How it compares](https://github.com/Victor-ChanX/sogna-virtual-list/blob/main/docs/comparison.md)
+says which, with measured sizes and the trade-offs of this one.
+
 ## Install
 
 ```bash
