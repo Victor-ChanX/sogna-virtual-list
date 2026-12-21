@@ -9,9 +9,17 @@
 import { existsSync, readFileSync } from "node:fs";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
+/** Every file path anywhere in an `exports` map, however deeply nested. */
+function exportTargets(value) {
+  if (typeof value === "string") return [value];
+  if (value && typeof value === "object") return Object.values(value).flatMap(exportTargets);
+
+  return [];
+}
+
 const entries = new Set(
-  [pkg.main, pkg.module, pkg.types, ...Object.values(pkg.exports?.["."] ?? {})]
-    .filter((file) => typeof file === "string")
+  [pkg.main, pkg.module, pkg.types, ...exportTargets(pkg.exports)]
+    .filter((file) => typeof file === "string" && !file.includes("*"))
     .map((file) => file.replace(/^\.\//, "")),
 );
 

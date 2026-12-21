@@ -6,10 +6,7 @@ export {
   useSognaVirtualListMethods,
 } from "./components/hooks";
 
-export { SognaVirtualListTestingContext } from "./testing/context";
-
-export { installTestHarness } from "./testing/harness";
-export type { TestHarness } from "./testing/harness";
+// Test helpers live in the `sogna-virtual-list/testing` entry point.
 
 export { ScrollModifierOption } from "./types";
 
@@ -41,5 +38,4 @@ export type {
   StickyHeaderWrapperComponent,
   SognaVirtualListMethods,
   SognaVirtualListProps,
-  SognaVirtualListTestingContextValue,
 } from "./types";
