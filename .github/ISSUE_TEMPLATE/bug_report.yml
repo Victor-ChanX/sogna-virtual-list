@@ -1,0 +1,87 @@
+name: Bug report
+description: Something does not behave as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Scroll bugs almost always depend on layout, so a
+        runnable reproduction is the most useful thing you can add.
+        **Security problems:** do not use this form — see the
+        [security policy](https://github.com/Victor-ChanX/sogna-virtual-list/security/policy).
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+      placeholder: |
+        1. Open a bottom-up list with 200 messages
+        2. Scroll up and load older messages
+        3. The viewport jumps by about 100px
+    validations:
+      required: true
+
+  - type: input
+    id: reproduction
+    attributes:
+      label: Reproduction link
+      description: A CodeSandbox, StackBlitz, or repository that shows the problem. Issues without one may take much longer to resolve.
+      placeholder: https://stackblitz.com/edit/...
+
+  - type: input
+    id: version
+    attributes:
+      label: sogna-virtual-list version
+      placeholder: "0.4.1"
+    validations:
+      required: true
+
+  - type: input
+    id: react
+    attributes:
+      label: React version
+      placeholder: "19.2.0"
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      description: Include the device for mobile, and whether it is a real device or an emulator.
+      placeholder: Safari 19 on iPhone 16 (real device)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scroller
+    attributes:
+      label: What scrolls
+      options:
+        - The list's own scroller (default)
+        - The window (useWindowScroll)
+        - A parent element (customScrollParent)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: flow
+    attributes:
+      label: messageFlow
+      options:
+        - top-down (default)
+        - bottom-up
+
+  - type: textarea
+    id: setup
+    attributes:
+      label: Relevant props and data updates
+      description: The props you pass, and how the data changes (data methods, or the `data` prop with which `scrollModifier`).
+      render: tsx
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Screen recordings help a lot with scroll bugs.

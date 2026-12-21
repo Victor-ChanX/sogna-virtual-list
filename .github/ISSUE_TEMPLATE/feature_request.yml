@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a change or a new capability.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This library focuses on chat-style lists: streaming, loading history,
+        and keeping the reader's place. Grids, tables, and horizontal lists are
+        out of scope — [How it compares](https://github.com/Victor-ChanX/sogna-virtual-list/blob/main/docs/comparison.md)
+        points to libraries that do them well.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to build, and what gets in the way today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: The behavior or API you have in mind. A code sketch helps.
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do now
+      description: Workarounds you use or alternatives you considered.

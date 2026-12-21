@@ -33,6 +33,13 @@
 - TypeScript 类型声明由源码生成。
 - 除 React 和 React DOM 之外没有任何运行时依赖。
 
+## 与其他方案的对比
+
+在 React 中做聊天类列表、并且需要 MIT 许可时，选这个库。如果你需要网格、表格、横向
+列表、其他框架、最小的打包体积，或者十万条且按 token 频率变化的列表，其他库会是
+更好的选择——[与其他方案的对比](https://github.com/Victor-ChanX/sogna-virtual-list/blob/main/docs/comparison.zh-CN.md)
+说明了该选哪个，附有实测体积以及本库的取舍。
+
 ## 安装
 
 ```bash
