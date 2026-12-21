@@ -57,10 +57,13 @@ its [chat guide](https://tanstack.com/virtual/latest/docs/chat);
 - **It only does vertical lists, in React.** No grids, tables, or horizontal
   lists, and none are planned. Group headers are separators: there is no
   collapsing and no group-level API.
-- **Mobile browsers are not covered by automated tests yet.** The test suite
-  runs in desktop Chromium, Firefox, and WebKit; touch and momentum scrolling
-  on iOS Safari and Android Chrome are not covered. TanStack Virtual, for
-  comparison, includes a module for iOS gestures in its core package.
+- **Mobile coverage is emulated, not on real devices.** Besides the desktop
+  suite, a phone suite runs in Pixel 7 and iPhone 15 profiles (touch input,
+  phone viewports, pixel densities of 2.625 and 3), including real touch
+  flings with momentum in Chromium. iOS Safari's own momentum scrolling,
+  rubber-band overscroll and collapsing toolbar are not covered by automated
+  tests. TanStack Virtual, for comparison, includes a module for iOS gestures
+  in its core package.
 - **Very large lists cost more per update.** Scrolling is O(log n) and stays
   around 1 µs per scroll update at any size. But every *data change* — a
   streamed token, a prepended page — is O(n) in the list length:

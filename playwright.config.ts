@@ -19,17 +19,32 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
-  // One fixed window size everywhere: the specs scroll by pixel distances.
-  projects: (
-    [
-      ["chromium", "Desktop Chrome"],
-      ["firefox", "Desktop Firefox"],
-      ["webkit", "Desktop Safari"],
-    ] as const
-  ).map(([name, device]) => ({
-    name,
-    use: { ...devices[device], viewport: { width: 800, height: 700 } },
-  })),
+  projects: [
+    // Desktop: one fixed window size everywhere, since the specs scroll by
+    // pixel distances.
+    ...(
+      [
+        ["chromium", "Desktop Chrome"],
+        ["firefox", "Desktop Firefox"],
+        ["webkit", "Desktop Safari"],
+      ] as const
+    ).map(([name, device]) => ({
+      name,
+      testIgnore: "**/mobile.spec.ts",
+      use: { ...devices[device], viewport: { width: 800, height: 700 } },
+    })),
+    // Phones: touch input, phone viewports, and high pixel densities.
+    ...(
+      [
+        ["mobile-chromium", "Pixel 7"],
+        ["mobile-webkit", "iPhone 15"],
+      ] as const
+    ).map(([name, device]) => ({
+      name,
+      testMatch: "**/mobile.spec.ts",
+      use: { ...devices[device] },
+    })),
+  ],
   webServer: {
     command: "npx vite --config e2e/vite.config.ts",
     url: `http://localhost:${PORT}`,

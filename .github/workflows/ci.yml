@@ -99,22 +99,33 @@ jobs:
     # Real-browser suite (Playwright). The Vitest suite above runs in jsdom
     # with a mocked ResizeObserver; this one checks that scroll repair holds
     # in each engine's actual layout and frame pipeline.
-    name: e2e (${{ matrix.browser }})
+    name: e2e (${{ matrix.project }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - browser: chromium
+          - project: chromium
+            browser: chromium
             os: ubuntu-latest
-          - browser: firefox
+          - project: firefox
+            browser: firefox
             os: ubuntu-latest
           # WebKit runs on macOS on purpose: that build is the engine Safari
           # ships. On Playwright's Linux port the specs' wheel input did not
           # land where it does elsewhere (a wheel to the top stopped short;
           # exact wheel steps moved by other distances), which fails the
           # pixel-exact specs without telling us anything about Safari.
-          - browser: webkit
+          - project: webkit
+            browser: webkit
+            os: macos-latest
+          # Phones: Pixel 7 and iPhone 15 profiles (touch, phone viewport,
+          # high pixel density), running e2e/mobile.spec.ts.
+          - project: mobile-chromium
+            browser: chromium
+            os: ubuntu-latest
+          - project: mobile-webkit
+            browser: webkit
             os: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -130,13 +141,13 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: End-to-end tests
-        run: npm run test:e2e -- --project=${{ matrix.browser }}
+        run: npm run test:e2e -- --project=${{ matrix.project }}
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.browser }}
+          name: playwright-report-${{ matrix.project }}
           path: |
             playwright-report
             test-results
