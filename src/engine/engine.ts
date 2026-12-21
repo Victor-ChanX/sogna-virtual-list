@@ -29,10 +29,14 @@ export interface ListEngineConfig<Data> {
 }
 
 export interface EngineChromeHeights {
+  /** Padding of the list's root element, above everything else in it. */
+  paddingTop: number;
   header: number;
   stickyHeader: number;
   footer: number;
   stickyFooter: number;
+  /** Padding of the list's root element, below everything else in it. */
+  paddingBottom: number;
 }
 
 export interface EngineSnapshot<Data> {
@@ -187,10 +191,12 @@ export function createListEngine<Data>(
   let measuredCount = 0;
 
   const chrome: EngineChromeHeights = {
+    paddingTop: 0,
     header: 0,
     stickyHeader: 0,
     footer: 0,
     stickyFooter: 0,
+    paddingBottom: 0,
   };
   let viewportHeight = 0;
   let scrollTop = 0;
@@ -216,8 +222,11 @@ export function createListEngine<Data>(
   const estimateHeight = () =>
     measuredCount > 0 ? measuredSum / measuredCount : config.defaultItemHeight;
 
-  const listStartOffset = () => chrome.header + chrome.stickyHeader;
-  const listEndOffset = () => chrome.footer + chrome.stickyFooter;
+  // Padding on the root counts like chrome: it is scrollable space before and
+  // after the list, so it belongs in the bottom target and the short-list
+  // offset. Leaving it out cut the last row off in a padded bottom-up list.
+  const listStartOffset = () => chrome.paddingTop + chrome.header + chrome.stickyHeader;
+  const listEndOffset = () => chrome.footer + chrome.stickyFooter + chrome.paddingBottom;
 
   const shortListOffset = () => {
     if (config.shortSizeAlign === "top") return 0;
@@ -834,7 +843,7 @@ export function createListEngine<Data>(
       // The sticky header takes up flow space above the list, so once it is
       // stuck the list coordinate under its bottom edge is the scroll
       // position minus the in-flow header only.
-      return Math.max(0, scrollTop - chrome.header - shortListOffset());
+      return Math.max(0, scrollTop - chrome.paddingTop - chrome.header - shortListOffset());
     },
     scrollerOffsetOf(index) {
       return listStartOffset() + shortListOffset() + tree.prefixSum(index);

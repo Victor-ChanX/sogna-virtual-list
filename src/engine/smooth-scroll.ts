@@ -3,9 +3,6 @@ import type { ScrollBehavior } from "../types";
 
 const defaultEaseOut = (x: number) => (x === 1 ? 1 : 1 - 2 ** (-10 * x));
 
-/** Legacy custom behaviors express duration in frames; assume 60fps. */
-const FRAME_MS = 1000 / 60;
-
 const MIN_DURATION_MS = 160;
 const MAX_DURATION_MS = 500;
 
@@ -161,9 +158,9 @@ export function createSmoothScrollController(
     let duration: number;
 
     if (typeof behavior === "function") {
-      const legacy = behavior(startTop, getTarget());
-      easing = legacy.easing;
-      duration = Math.max(1, legacy.animationFrameCount * FRAME_MS);
+      const custom = behavior(startTop, getTarget());
+      easing = custom.easing;
+      duration = Math.max(1, custom.duration);
     } else {
       const distance = Math.abs(getTarget() - startTop);
       duration = Math.min(

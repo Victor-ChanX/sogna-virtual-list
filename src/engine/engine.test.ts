@@ -326,6 +326,37 @@ describe("createListEngine", () => {
     expect([engine.heightOf(1), engine.heightOf(2)]).toEqual([70, 90]);
   });
 
+  it("counts the root's padding around the list", () => {
+    const engine = chatEngine();
+    fill(engine, 50, 40); // total 2000
+    engine.setChromeHeight("paddingTop", 16);
+    engine.setChromeHeight("paddingBottom", 24);
+
+    expect(engine.scrollHeight()).toBe(16 + 2000 + 24);
+    // The bottom is reached with the bottom padding in view.
+    expect(engine.bottomScrollTop()).toBe(16 + 2000 + 24 - 400);
+    expect(engine.scrollerOffsetOf(0)).toBe(16);
+  });
+
+  it("a short bottom-aligned list sits on the padding, not under it", () => {
+    const engine = createListEngine<Message>({
+      itemIdentity: (item) => item.id,
+      defaultItemHeight: 40,
+      shortSizeAlign: "bottom",
+    });
+    engine.setViewportHeight(400);
+    engine.setData([message("a"), message("b")]);
+    engine.measureItem(0, 40);
+    engine.measureItem(1, 40);
+    engine.setChromeHeight("paddingTop", 16);
+    engine.setChromeHeight("paddingBottom", 24);
+
+    // 400 tall, 80 of rows, 40 of padding: 280 of space above the rows.
+    expect(engine.shortListOffset()).toBe(280);
+    expect(engine.scrollHeight()).toBe(400);
+    expect(engine.scrollerOffsetOf(1) + 40).toBe(400 - 24);
+  });
+
   it("transaction coalesces notifications", () => {
     const engine = chatEngine();
     let notifications = 0;

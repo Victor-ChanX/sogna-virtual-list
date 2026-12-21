@@ -358,6 +358,41 @@ test.describe("scrolling up through history that was never measured", () => {
   }
 });
 
+test.describe("padding on the list's own scroller", () => {
+  const PAD = 24;
+
+  test("a bottom-up list opens with its last message on the padding edge", async ({ page }) => {
+    await open(page, { flow: "bottom-up", count: 200, pad: PAD });
+
+    const snap = await snapshot(page);
+
+    expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+    expect(Math.abs(rowById(snap, "m199").bottom - (snap.clientHeight - PAD))).toBeLessThanOrEqual(PX);
+  });
+
+  test("a short conversation sits on the padding, and a stream follows it", async ({ page }) => {
+    await open(page, { flow: "bottom-up", count: 3, pad: PAD });
+
+    let snap = await snapshot(page);
+    expect(snap.scrollTop).toBe(0);
+    expect(Math.abs(rowById(snap, "m2").bottom - (snap.clientHeight - PAD))).toBeLessThanOrEqual(PX);
+
+    await page.evaluate(() => window.__e2e!.streamStart());
+    let worst = 0;
+
+    // Grows from a short conversation into one that scrolls.
+    for (let token = 0; token < 120; token += 1) {
+      await page.evaluate(() => window.__e2e!.streamTick(2));
+      await nextFrame(page);
+
+      snap = await snapshot(page);
+      worst = Math.max(worst, Math.abs(rowById(snap, "m3").bottom - (snap.clientHeight - PAD)));
+    }
+
+    expect(worst).toBeLessThanOrEqual(PX);
+  });
+});
+
 test.describe("window resize", () => {
   test("stays pinned to the bottom when rows re-wrap", async ({ page }) => {
     await open(page, { flow: "bottom-up", count: 200 });

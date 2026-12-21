@@ -41,6 +41,16 @@ import type {
   VisibleItem,
 } from "../types";
 
+// Bundlers replace process.env.NODE_ENV; declared here rather than pulling
+// in @types/node for one check.
+declare const process: { env?: { NODE_ENV?: string } } | undefined;
+
+const isDevelopment = () =>
+  typeof process !== "undefined" && process?.env?.NODE_ENV !== "production";
+
+/** Warned once per page, not once per list. */
+let warnedMissingKey = false;
+
 // useLayoutEffect warns during SSR; fall back to useEffect on the server.
 const useIsomorphicLayoutEffect =
   typeof document !== "undefined" ? useLayoutEffect : useEffect;
@@ -747,6 +757,21 @@ function SognaVirtualListInner<Data, Context>(
 
   useImperativeHandle(ref, () => methods, [methods]);
 
+  // Without computeItemKey rows are keyed by index, so every prepend shifts
+  // every key and React remounts every visible row: state inside a row is
+  // lost and the rows are measured again.
+  const keyMissing = props.computeItemKey === undefined;
+  useEffect(() => {
+    if (!keyMissing || warnedMissingKey || !isDevelopment()) return;
+
+    warnedMissingKey = true;
+    console.warn(
+      "sogna-virtual-list: no computeItemKey was given, so rows are keyed by " +
+        "index and remount whenever items are prepended or removed. Pass " +
+        "computeItemKey={({ data }) => data.id}.",
+    );
+  }, [keyMissing]);
+
   // With an external scroller the scroll events come from it, not from the
   // root element's `onScroll`.
   useEffect(() => {
@@ -914,6 +939,10 @@ function SognaVirtualListInner<Data, Context>(
       engine.setViewportHeight(
         testingContextRef.current?.viewportHeight ?? port.viewportHeight(),
       );
+      // Padding on the root element is scrollable space around the list.
+      const style = getComputedStyle(element);
+      engine.setChromeHeight("paddingTop", parseFloat(style.paddingTop) || 0);
+      engine.setChromeHeight("paddingBottom", parseFloat(style.paddingBottom) || 0);
       // A different scroller, or a resized one, also means a different
       // position in list coordinates.
       engine.updateScrollTop(port.scrollTop);

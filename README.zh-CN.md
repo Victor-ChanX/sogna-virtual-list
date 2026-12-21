@@ -285,6 +285,16 @@ ref.current?.scrollToItem({ index: "LAST", align: "end", behavior: "smooth" });
 一项）。对于平滑滚动，可选的 `done` 回调会在动画真正完成时触发；如果用户打断了
 滚动，或被更新的一次滚动取代，则不会触发。
 
+`behavior` 可以是 `"smooth"`、`"auto"`、`"instant"`，也可以是一个函数，返回你自己
+指定的时长（毫秒）和缓动曲线：
+
+```tsx
+ref.current?.scrollToItem({
+  index: "LAST",
+  behavior: () => ({ duration: 300, easing: (t) => 1 - (1 - t) ** 3 }),
+});
+```
+
 在列表内部的组件树中，使用 `useSognaVirtualListMethods`：
 
 ```tsx
@@ -408,15 +418,15 @@ type ScrollModifier =
 
 ## 测试
 
+测试工具放在单独的入口 `sogna-virtual-list/testing` 里，不会被打进应用的包中。
+
 `SognaVirtualListTestingContext` 让测试可以提供确定的视口尺寸和条目尺寸。
 `getItemHeight`（可选）用于为每个条目解析各不相同的高度；它的优先级高于统一的
 `itemHeight`。
 
 ```tsx
-import {
-  SognaVirtualList,
-  SognaVirtualListTestingContext,
-} from "sogna-virtual-list";
+import { SognaVirtualList } from "sogna-virtual-list";
+import { SognaVirtualListTestingContext } from "sogna-virtual-list/testing";
 
 render(
   <SognaVirtualListTestingContext.Provider
@@ -439,13 +449,20 @@ render(
 一个 `Element.scrollTo` 桩，并让测试可以模拟流式增长：
 
 ```ts
-import { installTestHarness } from "sogna-virtual-list";
+import { installTestHarness } from "sogna-virtual-list/testing";
 
 const harness = installTestHarness();
 // ...渲染、交互...
 harness.resize(rowElement, 120); // 这一行长到了 120px
 harness.restore();
 ```
+
+## 版本策略
+
+从 1.0 开始，本包遵循[语义化版本](https://semver.org/lang/zh-CN/)：
+`sogna-virtual-list` 和 `sogna-virtual-list/testing` 导出的一切都是公开 API，
+只有在新的主版本中才会出现不兼容的改动。从 0.x 升级？请看
+[1.0.0 的更新日志](./CHANGELOG.md#100)，需要改的只有三处。
 
 ## 开发
 

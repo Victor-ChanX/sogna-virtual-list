@@ -1,6 +1,6 @@
 {
   "name": "sogna-virtual-list",
-  "version": "0.4.1",
+  "version": "1.0.0",
   "description": "A lightweight React virtual list tuned for chat, feeds, and dynamic-height message UIs.",
   "license": "MIT",
   "author": "Victor Chan",
@@ -11,9 +11,32 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
+      },
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "testing": [
+        "./dist/testing.d.ts"
+      ]
     }
   },
   "files": [
@@ -47,7 +70,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.build.json && vite build",
+    "build": "npm run clean && tsc -p tsconfig.build.json && vite build && node scripts/emit-cts-types.mjs",
     "clean": "rm -rf dist",
     "pack:dry-run": "npm pack --dry-run",
     "prepack": "npm run build",
@@ -59,8 +82,8 @@
     "validate": "npm run typecheck && npm run test && npm run build && npm run pack:dry-run"
   },
   "peerDependencies": {
-    "react": ">=18 || >=19",
-    "react-dom": ">=18 || >=19"
+    "react": ">=18",
+    "react-dom": ">=18"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
