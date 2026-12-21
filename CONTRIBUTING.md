@@ -61,6 +61,17 @@ Most changes need a test, and which kind depends on what can go wrong:
 
 When you fix a bug, first add a test that fails without the fix.
 
+`e2e/mobile.spec.ts` is the phone suite. It runs only in the
+`mobile-chromium` (Pixel 7) and `mobile-webkit` (iPhone 15) projects:
+`npm run test:e2e -- --project=mobile-chromium --project=mobile-webkit`.
+Emulation covers touch input, phone viewports and high pixel densities, and
+Chromium can replay real touch flings with momentum. It cannot reproduce iOS
+Safari's momentum scrolling, rubber-band overscroll at the edges, or the
+toolbar that collapses as you scroll. For a change that could affect those,
+try it in Safari in the iOS Simulator (Xcode) or on a phone, by opening the
+e2e fixture page (`npx vite --config e2e/vite.config.ts --host`) and
+streaming, scrolling up and loading history by hand.
+
 The Playwright build of Firefox does not start on some macOS versions. If
 that happens, run Chromium and WebKit locally; CI runs all three.
 
