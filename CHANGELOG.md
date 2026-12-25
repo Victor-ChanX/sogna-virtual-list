@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.1.0
+
+Rich chat messages. Nothing changes for existing lists.
+
+### Added
+
+- **`sogna-virtual-list/chat`**, an optional entry point that renders rich
+  messages inside the list. It takes the content blocks of the Model Context
+  Protocol: text, images, audio, files, questions to the reader (elicitation),
+  and MCP Apps, which covers any HTML a model writes. Tables, cards and your own
+  part types go next to them. Images reserve their space before they load,
+  drafts and expanded states survive scrolling out of view, apps run in a
+  sandboxed frame, and data and URLs from a model are checked before they are
+  used. Styles are in `sogna-virtual-list/chat.css`. See "Rich Messages" in the
+  README.
+- `keepInPlace(element, change)` on the list methods. When a reader at the
+  bottom of the list expanded something, the list stayed at the bottom and the
+  control they had just used jumped up by the added height. Wrap the change in
+  this method and the control stays where it is.
+
+### Changed
+
+- `sideEffects` in package.json now lists CSS files, so bundlers keep the
+  stylesheet import. JavaScript is tree-shaken as before.
+
 ## 1.0.1
 
 Documentation and package metadata only; the code is unchanged.

@@ -10,6 +10,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 
 import {
   LocationContext,
@@ -744,13 +745,50 @@ function SognaVirtualListInner<Data, Context>(
 
         return index === -1 ? 0 : engine.heightOf(index);
       },
+      keepInPlace: (element, change) => {
+        if (!listRef.current?.contains(element)) {
+          change();
+
+          return;
+        }
+
+        // The reader is acting on something they can see; an animation still
+        // on its way to the bottom would carry it off.
+        smoothScroll.cancel();
+        const before = element.getBoundingClientRect().top;
+
+        engine.setMeasureReactionsPaused(true);
+        try {
+          flushSync(change);
+          // ResizeObserver would report the new heights only later in the
+          // frame. Measuring now, and committing the new row offsets, lets
+          // the correction below see the final layout before anything paints.
+          flushSync(() => measurer.measureWhere(() => true));
+        } finally {
+          engine.setMeasureReactionsPaused(false);
+        }
+
+        // A scroll target the change itself asked for has been applied by
+        // now; do not let later commits keep chasing it.
+        settleRef.current = null;
+        syncListLayout();
+
+        if (element.isConnected) {
+          const moved = element.getBoundingClientRect().top - before;
+          if (moved !== 0) port.scrollTop = port.scrollTop + moved;
+        }
+
+        engine.updateScrollTop(port.scrollTop);
+      },
     }),
     [
       engine,
+      measurer,
       port,
       scheduleAutoScroll,
       scrollToLocation,
       smoothScroll,
+      syncListLayout,
       syncScrollTop,
     ],
   );

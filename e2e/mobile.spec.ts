@@ -34,6 +34,51 @@ async function scrollBy(page: Page, delta: number) {
 }
 
 test.describe("phone", () => {
+  test("a tap that expands a table leaves the control under the finger", async ({ page }) => {
+    await page.goto("/chat.html?kind=all");
+    const toggle = page.locator("button[aria-expanded]");
+    await toggle.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(100);
+    const before = (await toggle.boundingBox())!.y;
+
+    await toggle.tap();
+    await expect(toggle).toHaveText("Show fewer rows");
+    await page.waitForTimeout(100);
+
+    expect(Math.abs((await toggle.boundingBox())!.y - before)).toBeLessThanOrEqual(PX);
+    // Nothing in a rich message may be wider than the phone.
+    expect(
+      await page.evaluate(() => {
+        const scroller = window.__chat!.list.scrollerElement()!;
+
+        return scroller.scrollWidth - scroller.clientWidth;
+      }),
+    ).toBe(0);
+  });
+
+  test("a tap inside an MCP App reaches the page, and wide content stays inside", async ({ page }) => {
+    await page.addInitScript(() => {
+      if (window !== window.top) return;
+      window.__app = {
+        html: `<button onclick="parent.postMessage({ jsonrpc: '2.0', id: 1, method: 'ui/message', params: { role: 'user', content: [{ type: 'text', text: 'Pick' }] } }, '*')">Pick</button><div style="width: 900px">Wide</div>`,
+      };
+    });
+    await page.goto("/chat.html?kind=app");
+    const content = page.frameLocator(".svl-app iframe").frameLocator("iframe");
+
+    await content.getByRole("button").tap();
+    await expect
+      .poll(() => page.evaluate(() => window.__chat!.actions))
+      .toMatchObject([{ type: "app", method: "ui/message", userActive: true }]);
+    expect(
+      await page.evaluate(() => {
+        const scroller = window.__chat!.list.scrollerElement()!;
+
+        return scroller.scrollWidth - scroller.clientWidth;
+      }),
+    ).toBe(0);
+  });
+
   test("bottom-up opens flush on the latest message", async ({ page }) => {
     await open(page, { flow: "bottom-up", count: 200 });
 

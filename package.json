@@ -5,7 +5,9 @@
   "license": "MIT",
   "author": "Victor Chan",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "dist/index.cjs",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -20,6 +22,17 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./chat": {
+      "import": {
+        "types": "./dist/chat.d.ts",
+        "default": "./dist/chat.js"
+      },
+      "require": {
+        "types": "./dist/chat.d.cts",
+        "default": "./dist/chat.cjs"
+      }
+    },
+    "./chat.css": "./dist/chat.css",
     "./testing": {
       "import": {
         "types": "./dist/testing.d.ts",
@@ -34,6 +47,9 @@
   },
   "typesVersions": {
     "*": {
+      "chat": [
+        "./dist/chat.d.ts"
+      ],
       "testing": [
         "./dist/testing.d.ts"
       ]
@@ -78,7 +94,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.build.json && vite build && node scripts/emit-cts-types.mjs",
+    "build": "npm run clean && tsc -p tsconfig.build.json && vite build && node scripts/emit-cts-types.mjs && cp src/chat/chat.css dist/chat.css",
     "clean": "rm -rf dist",
     "pack:dry-run": "npm pack --dry-run",
     "prepack": "npm run build",

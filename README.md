@@ -35,6 +35,9 @@ items, and jumping to a known item.
   top for the group being read.
 - Header, footer, sticky header, sticky footer, empty state, and custom scroller
   slots.
+- Optional renderers for rich chat messages: images, files, tables, cards,
+  forms, and MCP Apps, in the formats of the Model Context Protocol. A separate
+  entry point.
 - SSR-safe and React `StrictMode`-safe.
 - Tested in real browsers: a Playwright suite checks, frame by frame, that
   content does not jump in Chromium, Firefox, and WebKit.
@@ -280,6 +283,280 @@ opaque background so rows do not show through, or pass
 This is meant for separators, not as a grouped-list mode: there is no
 collapsing and no group-level scroll method.
 
+## Rich Messages
+
+Messages in an AI chat are rarely just text. The optional entry point
+`sogna-virtual-list/chat` renders them inside the list. It has no dependencies
+and stays out of your bundle unless you import it. It displays messages;
+choosing and uploading files is up to your app.
+
+It has no message format of its own where a standard exists. A message is a list
+of content blocks from the [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP), so the `content` of a tool result can be passed as it is:
+
+| Content | `type` | Standard |
+| --- | --- | --- |
+| Text | `text` | MCP `TextContent` |
+| Images | `image`, or `resource_link` with a URL | MCP `ImageContent`, `ResourceLink` |
+| Files | `resource_link`, `resource` | MCP `ResourceLink`, `EmbeddedResource` |
+| Audio | `audio` | MCP `AudioContent` |
+| Forms and questions | `elicitation` | MCP elicitation |
+| Any interface as HTML | `resource` | [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) |
+| Tables, cards | `table`, `card` | None; ready-made components |
+
+```ts
+const parts: ChatPart[] = [
+  { type: "text", text: "Two huts are free that night:" },
+  {
+    type: "resource_link",
+    uri: "/hut.jpg",
+    name: "hut.jpg",
+    mimeType: "image/jpeg",
+    description: "Lake hut",
+    width: 1600,
+    height: 1000,
+  },
+  { type: "resource_link", uri: "/route.pdf", name: "route.pdf", size: 2_400_000 },
+  {
+    type: "elicitation",
+    message: "Who is coming?",
+    requestedSchema: {
+      type: "object",
+      properties: {
+        guest: { type: "string", title: "Guest" },
+        people: { type: "integer", title: "People", minimum: 1, maximum: 6 },
+      },
+      required: ["guest"],
+    },
+  },
+];
+```
+
+Put `ChatContentProvider` around the list and render each message with
+`MessageContent`:
+
+```tsx
+import { SognaVirtualList } from "sogna-virtual-list";
+import {
+  ChatContentProvider,
+  MessageContent,
+  type ChatPart,
+} from "sogna-virtual-list/chat";
+import "sogna-virtual-list/chat.css";
+
+type Message = { id: string; role: "user" | "assistant"; parts: ChatPart[] };
+
+export function Chat({ messages }: { messages: Message[] }) {
+  return (
+    <ChatContentProvider
+      onAction={async (action) => {
+        if (action.type === "elicitation") await sendAnswer(action.partId, action.result);
+        if (action.type === "button") await sendChoice(action.buttonId, action.value);
+      }}
+    >
+      <SognaVirtualList<Message, null>
+        data={{ data: messages }}
+        messageFlow="bottom-up"
+        context={null}
+        computeItemKey={({ data }) => data.id}
+        itemIdentity={(message) => message.id}
+        ItemContent={({ data }) => (
+          <MessageContent messageId={data.id} parts={data.parts} />
+        )}
+        style={{ height: 480 }}
+      />
+    </ChatContentProvider>
+  );
+}
+```
+
+- **Images** open in a viewer that pages through the message's images. Pass
+  `width` and `height`, which MCP has no fields for: the space is reserved up
+  front, so nothing moves when the image arrives. Without them a 4:3 box is
+  reserved.
+- **Files** a browser can show safely (PDF, plain text, common images, audio,
+  video) open in a new tab. Everything else is downloaded, HTML and SVG
+  included, because they could run scripts on your origin.
+- **Uploads** show their progress, or retry and remove, while a
+  `resource_link` or `image` has `upload: { status, progress }`.
+- **Questions** take the parameters of an MCP `elicitation/create` request. The
+  answer arrives in `onAction` as
+  `{ type: "elicitation", result: { action, content } }`, and `result` can be
+  returned over MCP unchanged. A question is answered once; pass `result` on the
+  part to show one from history. With `mode: "url"` the reader is asked before a
+  page is opened.
+- **Tables** show 8 rows (`previewRows`) until expanded, scroll sideways, and
+  can be copied into a spreadsheet.
+- **Cards** report their buttons to `onAction` and lock after one choice with
+  `once: true`. For history, set `chosen`.
+- **Streaming:** set `pending: true` on a structured part until its data is
+  complete.
+
+Return a promise from `onAction` to keep a control busy until it settles. If it
+rejects, the reader can try again and keeps their answers. Blocks whose
+`annotations.audience` leaves out the user are not shown.
+
+Drafts and expanded states are kept in the provider, because the list unmounts
+rows that scroll out of view. That is why message ids must be unique under one
+provider. A field that scrolls out of view keeps its text but loses the focus.
+
+### MCP Apps and HTML from the model
+
+A `resource` of type `text/html;profile=mcp-app` runs as an
+[MCP App](https://github.com/modelcontextprotocol/ext-apps), with its styles and
+scripts. Charts, polls, calculators and the like need no component of yours. Apps
+built for other hosts of the standard work as they are, and so does HTML that a
+model has just written:
+
+```tsx
+const part: ChatPart = {
+  type: "resource",
+  resource: {
+    uri: "ui://chat/poll",
+    mimeType: "text/html;profile=mcp-app",
+    text: html,
+  },
+  // Optional: expected height, and the tool call the app belongs to.
+  height: 260,
+  toolInput: { city: "Kyoto" },
+  toolResult: { content: [] },
+};
+```
+
+A model needs to know how to reach your app, so put this into your prompt. It is
+the standard's `ui/message`, without the SDK:
+
+```html
+<button onclick="say('Ridge')">Ridge</button>
+<script>
+  function say(text) {
+    parent.postMessage({
+      jsonrpc: "2.0", id: 1, method: "ui/message",
+      params: { role: "user", content: [{ type: "text", text }] },
+    }, "*");
+  }
+</script>
+```
+
+Requests from apps arrive in `onAction`, and what you return is the result:
+
+```tsx
+<ChatContentProvider
+  appHost={{ hostCapabilities: { serverTools: {} }, hostContext: { theme: "light" } }}
+  onAction={async (action) => {
+    if (action.type !== "app") return;
+    if (action.method === "ui/message") await sendMessage(action.params);
+    if (action.method === "tools/call") {
+      return client.callTool(action.params as { name: string });
+    }
+  }}
+>
+```
+
+- The library answers `ui/initialize`, `ui/open-link`,
+  `ui/request-display-mode` (always `inline`), `ui/set-view-state` and `ping`
+  itself and follows the size the app reports. `ui/message`, `tools/call`,
+  `resources/read`, `ui/update-model-context` and other requests are yours.
+  Declare the ones you handle in `appHost.hostCapabilities`.
+- An app is reloaded when it scrolls out of view and back. The state it saved
+  with `ui/set-view-state` is handed back, and so are texts and choices in form
+  fields. To keep the state across page reloads, as the standard asks, store it
+  when `ui/set-view-state` arrives in `onAction` and pass it as `viewState`.
+- `height` is the expected height in pixels, 240 by default. The frame adjusts to
+  the content, but a good guess avoids movement while it loads.
+
+Apps run in a sandboxed frame. They cannot reach your page, its cookies or its
+storage, and load only from the origins declared in the resource's
+`_meta.ui.csp`; none are allowed if there are none. A chart library from a CDN,
+for example, needs `_meta: { ui: { csp: { resourceDomains: ["https://cdn.jsdelivr.net"] } } }`.
+`allowUrl(origin, "app")` can refuse declared origins.
+
+- **Confirm what matters in your app.** `ui/message` is only accepted while the
+  reader is using the app, but `tools/call` may come at any time; `userActive`
+  tells you which it was. The author of the app decides what a button says and
+  what it sends. Ask again before you pay for or delete something.
+- Apps have a white background in any theme, since generated markup often sets
+  only its text color. Apps that support themes follow `hostContext.theme`; the
+  color behind them is `--svl-app-surface`.
+- If your page has a Content Security Policy, it applies to apps too. Without
+  `'unsafe-inline'` in `script-src`, they are shown at the expected height, but
+  their scripts do not run.
+- The frame has no origin of its own, which is stricter than the standard:
+  `localStorage` and cookies are not available to apps, and neither are the
+  camera, the microphone and fullscreen.
+- A script that never ends can freeze the page in browsers that run the frame in
+  the same process.
+
+### Your own part types
+
+This is optional: use it when a part should be one of your own components. Pass
+`renderers` to add part types or replace built-in ones. State kept with
+`usePartState` survives scrolling, and `useKeepInPlace` keeps a control under
+the pointer when it expands something:
+
+```tsx
+import {
+  useChatAction,
+  useKeepInPlace,
+  usePartState,
+  type PartRendererProps,
+} from "sogna-virtual-list/chat";
+
+type PollPart = { type: "poll"; id: string; question: string; details: string };
+
+function Poll({ part }: PartRendererProps<PollPart>) {
+  const [open, setOpen] = usePartState("open", false);
+  const keepInPlace = useKeepInPlace();
+  const send = useChatAction();
+
+  return (
+    <div>
+      <p>{part.question}</p>
+      <button onClick={() => void send("vote", "yes")}>Yes</button>
+      <button
+        onClick={(event) => keepInPlace(event.currentTarget, () => setOpen(!open))}
+      >
+        Details
+      </button>
+      {open ? <p>{part.details}</p> : null}
+    </div>
+  );
+}
+
+const renderers = { poll: Poll };
+// <ChatContentProvider renderers={renderers}>
+```
+
+### Model output is not trusted
+
+Text is never inserted as HTML, unless your own `renderText` does so, and MCP
+Apps are kept apart from your page. URLs must
+be `http(s)`, `blob:` or relative (also `data:image/` for images, `mailto:` and
+`tel:` for links). Malformed parts, unknown types and renderers that throw show
+a short note instead of breaking the message. Images load as soon as they are
+rendered, so a manipulated model could leak data through an image URL; use
+`allowUrl` to accept only hosts you know.
+
+### Provider props
+
+- `onAction(action)`: buttons, answers, upload retry and remove, requests from
+  MCP Apps, and actions from your own renderers.
+- `renderers`: components by part type.
+- `renderText(text, info)`: render text parts, e.g. as Markdown. Plain text by
+  default.
+- `resolveUrl(part)`: supply a URL for a `resource_link`, when links expire or
+  its `uri` means something only to an MCP server. Called when a file is opened,
+  and once for an image that failed to load or cannot be loaded.
+- `onOpenFile(part)`: open files in your own viewer.
+- `allowUrl(url, use)`: reject URLs; `use` is `"image"`, `"link"` or `"app"`.
+- `appHost`: what MCP Apps are told about your app: `hostInfo`,
+  `hostCapabilities` and `hostContext`, as in the standard.
+- `labels`: texts, in English by default. `zhLabels` is included.
+
+Colors and corners follow CSS variables you can set on any ancestor:
+`--svl-accent`, `--svl-on-accent`, `--svl-border`, `--svl-surface`,
+`--svl-error`, `--svl-radius` and `--svl-app-surface`. Text color and font come from your page.
+
 ## Imperative API
 
 Use a ref when the owner component needs to control the list:
@@ -367,6 +644,9 @@ Scroll methods:
 - `scrollerElement()`
 - `cancelSmoothScroll()`
 - `height(item)`
+- `keepInPlace(element, change)`: run a change that resizes a row, such as
+  expanding a card, and leave `element` where it is on screen. Call it from an
+  event handler.
 
 ## Scroll Modifiers
 
@@ -489,8 +769,9 @@ harness.restore();
 ## Versioning
 
 From 1.0, the package follows [semantic versioning](https://semver.org/):
-everything exported from `sogna-virtual-list` and `sogna-virtual-list/testing`
-is public API, and it only changes incompatibly in a new major version.
+everything exported from `sogna-virtual-list`, `sogna-virtual-list/chat` and
+`sogna-virtual-list/testing` is public API, and it only changes incompatibly in
+a new major version. The `svl-` class names are not; use the CSS variables.
 Upgrading from 0.x? See
 [the 1.0.0 changelog entry](./CHANGELOG.md#100) for the three changes to make.
 

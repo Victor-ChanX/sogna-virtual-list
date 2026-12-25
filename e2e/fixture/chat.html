@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>sogna-virtual-list/chat e2e fixture</title>
+    <style>
+      body {
+        font: 14px/1.5 system-ui, sans-serif;
+        margin: 0;
+      }
+
+      #frame,
+      #parent {
+        height: 600px;
+      }
+
+      #parent {
+        overflow-y: auto;
+      }
+
+      /* Out of the flow, so that it moves nothing. */
+      .composer {
+        position: fixed;
+        right: 0;
+        top: 0;
+      }
+
+      .banner {
+        height: 180px;
+      }
+
+      .row {
+        padding: 8px 12px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #16181d;
+          color: #e8e8e8;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./chat.tsx"></script>
+  </body>
+</html>

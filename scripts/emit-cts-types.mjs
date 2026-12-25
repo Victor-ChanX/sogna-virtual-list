@@ -6,7 +6,7 @@
 // the same text is correct for both.
 import { copyFileSync, existsSync } from "node:fs";
 
-for (const entry of ["index", "testing"]) {
+for (const entry of ["index", "chat", "testing"]) {
   const source = new URL(`../dist/${entry}.d.ts`, import.meta.url);
 
   if (!existsSync(source)) {
