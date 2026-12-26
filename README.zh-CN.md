@@ -29,6 +29,8 @@
 - 可以在自己的容器里滚动，也可以跟随窗口滚动，或放在任意可滚动的祖先元素里。
 - 分组标题（日期分隔条）：每组开头内联显示，并把当前阅读的那一组吸附在顶部。
 - 支持 header、footer、吸顶 header、吸底 footer、空状态以及自定义滚动容器插槽。
+- 可选的富内容消息渲染：图片、文件、表格、卡片、表单和 MCP Apps，采用 Model
+  Context Protocol 的格式，放在单独的入口里。
 - 兼容 SSR 与 React `StrictMode`。
 - 在真实浏览器中测试：Playwright 测试套件在 Chromium、Firefox 和 WebKit 中逐帧
   检查内容没有跳动。
@@ -260,6 +262,256 @@ function Panel({ messages }: { messages: Message[] }) {
 
 这个功能是为分隔条设计的，并不是分组列表模式：没有折叠，也没有组级别的滚动方法。
 
+## 富内容消息
+
+AI 聊天里的消息往往不只是文字。可选入口 `sogna-virtual-list/chat` 能在列表里渲染这些
+内容。它没有任何依赖，不引入就不会进入你的包。它只负责展示消息，选择和上传文件由你的
+应用处理。
+
+已有公开标准的内容，这里不另外发明格式。一条消息就是一组
+[Model Context Protocol](https://modelcontextprotocol.io)（MCP）内容块，工具返回的
+`content` 可以原样传入：
+
+| 内容 | `type` | 标准 |
+| --- | --- | --- |
+| 文字 | `text` | MCP `TextContent` |
+| 图片 | `image`，或带网址的 `resource_link` | MCP `ImageContent`、`ResourceLink` |
+| 文件 | `resource_link`、`resource` | MCP `ResourceLink`、`EmbeddedResource` |
+| 音频 | `audio` | MCP `AudioContent` |
+| 表单和提问 | `elicitation` | MCP elicitation |
+| 任意 HTML 界面 | `resource` | [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) |
+| 表格、卡片 | `table`、`card` | 没有标准，由库提供现成组件 |
+
+```ts
+const parts: ChatPart[] = [
+  { type: "text", text: "那天晚上有两处可以住：" },
+  {
+    type: "resource_link",
+    uri: "/hut.jpg",
+    name: "hut.jpg",
+    mimeType: "image/jpeg",
+    description: "绿湖山屋",
+    width: 1600,
+    height: 1000,
+  },
+  { type: "resource_link", uri: "/route.pdf", name: "route.pdf", size: 2_400_000 },
+  {
+    type: "elicitation",
+    message: "谁来入住？",
+    requestedSchema: {
+      type: "object",
+      properties: {
+        guest: { type: "string", title: "入住人" },
+        people: { type: "integer", title: "人数", minimum: 1, maximum: 6 },
+      },
+      required: ["guest"],
+    },
+  },
+];
+```
+
+把 `ChatContentProvider` 包在列表外层，用 `MessageContent` 渲染每条消息：
+
+```tsx
+import { SognaVirtualList } from "sogna-virtual-list";
+import {
+  ChatContentProvider,
+  MessageContent,
+  type ChatPart,
+} from "sogna-virtual-list/chat";
+import "sogna-virtual-list/chat.css";
+
+type Message = { id: string; role: "user" | "assistant"; parts: ChatPart[] };
+
+export function Chat({ messages }: { messages: Message[] }) {
+  return (
+    <ChatContentProvider
+      onAction={async (action) => {
+        if (action.type === "elicitation") await sendAnswer(action.partId, action.result);
+        if (action.type === "button") await sendChoice(action.buttonId, action.value);
+      }}
+    >
+      <SognaVirtualList<Message, null>
+        data={{ data: messages }}
+        messageFlow="bottom-up"
+        context={null}
+        computeItemKey={({ data }) => data.id}
+        itemIdentity={(message) => message.id}
+        ItemContent={({ data }) => (
+          <MessageContent messageId={data.id} parts={data.parts} />
+        )}
+        style={{ height: 480 }}
+      />
+    </ChatContentProvider>
+  );
+}
+```
+
+- **图片**点击后打开预览，可以在这条消息的图片之间切换。请传入 `width` 和 `height`
+  （MCP 没有这两个字段）：空间会提前留好，图片加载出来时内容不会移动。没有尺寸时按
+  4:3 预留。
+- **文件**：浏览器能安全显示的类型（PDF、纯文本、常见图片、音频、视频）在新标签页
+  打开，其余一律下载。HTML 和 SVG 也会下载，因为它们可能在你的域名下运行脚本。
+- **上传**：`resource_link` 或 `image` 带有 `upload: { status, progress }` 时，显示
+  进度，或显示重试和移除。
+- **提问**使用 MCP `elicitation/create` 请求的参数。`onAction` 会收到
+  `{ type: "elicitation", result: { action, content } }`，其中的 `result` 可以原样
+  通过 MCP 返回。一个问题只回答一次；显示历史消息时，把答案放在内容块的 `result` 上。
+  `mode: "url"` 会先征得读者同意，再打开网页。
+- **表格**默认显示 8 行（`previewRows`），可展开、可横向滚动，也可以复制到电子表格。
+- **卡片**的按钮会通知 `onAction`，设置 `once: true` 后选一次就锁定。历史消息请设置
+  `chosen`。
+- **流式输出**：结构化内容块的数据还不完整时，设置 `pending: true`。
+
+`onAction` 返回 promise 可以让控件在完成前保持忙碌状态；如果 reject，读者可以重试，
+填写的内容会保留。`annotations.audience` 不包含用户的内容块不会显示。
+
+列表会卸载滚出视口的行，所以草稿和展开状态保存在 provider 里。也因此，同一个
+provider 下的消息 id 必须唯一。输入框滚出视口后内容会保留，但会失去焦点。
+
+### MCP Apps 与 AI 写的 HTML
+
+类型为 `text/html;profile=mcp-app` 的 `resource` 会作为
+[MCP App](https://github.com/modelcontextprotocol/ext-apps) 运行，包括其中的样式和
+脚本。图表、投票、计算器等都不需要你写组件。为其他支持该标准的软件开发的应用可以直接
+使用，AI 临时写出来的 HTML 也可以：
+
+```tsx
+const part: ChatPart = {
+  type: "resource",
+  resource: {
+    uri: "ui://chat/poll",
+    mimeType: "text/html;profile=mcp-app",
+    text: html,
+  },
+  // 可选：预估高度，以及这个应用对应的工具调用。
+  height: 260,
+  toolInput: { city: "京都" },
+  toolResult: { content: [] },
+};
+```
+
+AI 需要知道怎样把操作告诉你的应用，请把下面这段写进提示词。它就是标准里的
+`ui/message`，不依赖 SDK：
+
+```html
+<button onclick="say('山脊')">山脊</button>
+<script>
+  function say(text) {
+    parent.postMessage({
+      jsonrpc: "2.0", id: 1, method: "ui/message",
+      params: { role: "user", content: [{ type: "text", text }] },
+    }, "*");
+  }
+</script>
+```
+
+应用发出的请求会进入 `onAction`，你返回的值就是它得到的结果：
+
+```tsx
+<ChatContentProvider
+  appHost={{ hostCapabilities: { serverTools: {} }, hostContext: { theme: "light" } }}
+  onAction={async (action) => {
+    if (action.type !== "app") return;
+    if (action.method === "ui/message") await sendMessage(action.params);
+    if (action.method === "tools/call") {
+      return client.callTool(action.params as { name: string });
+    }
+  }}
+>
+```
+
+- `ui/initialize`、`ui/open-link`、`ui/request-display-mode`（固定为 `inline`）、
+  `ui/set-view-state` 和 `ping` 由库直接处理，应用上报的尺寸也会自动跟随。
+  `ui/message`、`tools/call`、`resources/read`、`ui/update-model-context` 等由你处理，
+  请在 `appHost.hostCapabilities` 里声明你支持哪些。
+- 应用滚出视口再回来会重新加载。它用 `ui/set-view-state` 保存的状态会交还给它，表单
+  控件里的文字和选项也会恢复。标准要求状态在刷新页面后仍然保留：请在 `onAction` 收到
+  `ui/set-view-state` 时存下来，之后通过 `viewState` 传回。
+- `height` 是预估高度，单位为像素，默认 240。显示区域会自动适应内容，但估得准可以避免
+  加载时移动。
+
+应用运行在沙箱 iframe 里，读不到你的页面、cookie 和存储，也只能从资源的
+`_meta.ui.csp` 声明的来源加载内容；没有声明就都不允许。比如要用 CDN 上的图表库，需要
+`_meta: { ui: { csp: { resourceDomains: ["https://cdn.jsdelivr.net"] } } }`。
+用 `allowUrl(origin, "app")` 可以拒绝它声明的来源。
+
+- **重要操作请在你的应用里再确认一次。**`ui/message` 只有在读者正在使用这个应用时才会
+  被接受，但 `tools/call` 随时可能发出，可以用 `userActive` 区分。按钮写什么、实际发送
+  什么，都由应用的作者决定。付款、删除之前请再次询问。
+- 无论页面是什么主题，应用背景都是白色，因为 AI 写的 HTML 往往只设置文字颜色。支持
+  主题的应用会跟随 `hostContext.theme`；它们背后的颜色由 `--svl-app-surface` 控制。
+- 如果你的页面设置了内容安全策略（CSP），它对应用同样生效。`script-src` 不含
+  `'unsafe-inline'` 时，应用按预估高度显示，但脚本不会运行。
+- iframe 没有自己的来源（origin），这比标准更严格：应用不能使用 `localStorage`、
+  cookie、摄像头、麦克风和全屏。
+- 有些浏览器把 iframe 和页面放在同一个进程里，这时死循环的脚本会卡住整个页面。
+
+### 自定义内容类型
+
+这一步是可选的，只在你想用自己的组件时才需要。通过 `renderers` 可以增加内容类型，或替换内置类型。用 `usePartState` 保存的状态在
+滚动后仍然保留；用 `useKeepInPlace` 展开内容时，被点击的控件会留在原位：
+
+```tsx
+import {
+  useChatAction,
+  useKeepInPlace,
+  usePartState,
+  type PartRendererProps,
+} from "sogna-virtual-list/chat";
+
+type PollPart = { type: "poll"; id: string; question: string; details: string };
+
+function Poll({ part }: PartRendererProps<PollPart>) {
+  const [open, setOpen] = usePartState("open", false);
+  const keepInPlace = useKeepInPlace();
+  const send = useChatAction();
+
+  return (
+    <div>
+      <p>{part.question}</p>
+      <button onClick={() => void send("vote", "yes")}>Yes</button>
+      <button
+        onClick={(event) => keepInPlace(event.currentTarget, () => setOpen(!open))}
+      >
+        Details
+      </button>
+      {open ? <p>{part.details}</p> : null}
+    </div>
+  );
+}
+
+const renderers = { poll: Poll };
+// <ChatContentProvider renderers={renderers}>
+```
+
+### 不信任模型输出
+
+文字不会作为 HTML 插入，除非你自己的 `renderText` 这样做；MCP Apps 与你的页面隔离。
+URL 只允许 `http(s)`、
+`blob:` 和相对地址（图片还允许 `data:image/`，链接还允许 `mailto:` 和 `tel:`）。
+格式错误的内容块、未知类型，以及抛出异常的渲染组件，都只会显示一条简短提示，不影响
+整条消息。图片一渲染就会加载，被操纵的模型可能借图片地址泄露数据；请用 `allowUrl`
+只放行你信任的域名。
+
+### Provider 的 props
+
+- `onAction(action)`：按钮、回答、上传重试和移除、MCP Apps 的请求，以及自定义组件
+  发出的操作。
+- `renderers`：按内容类型指定组件。
+- `renderText(text, info)`：渲染文字内容块，例如渲染成 Markdown。默认是纯文本。
+- `resolveUrl(part)`：为 `resource_link` 提供地址，用于链接会过期，或 `uri` 只有 MCP
+  服务器认识的情况。打开文件时调用；图片加载失败或无法加载时调用一次。
+- `onOpenFile(part)`：用你自己的查看器打开文件。
+- `allowUrl(url, use)`：拒绝某些 URL；`use` 为 `"image"`、`"link"` 或 `"app"`。
+- `appHost`：告诉 MCP Apps 的宿主信息，即标准里的 `hostInfo`、`hostCapabilities` 和
+  `hostContext`。
+- `labels`：界面文字，默认英文。已内置中文 `zhLabels`。
+
+颜色和圆角由 CSS 变量控制，可以在任意祖先元素上设置：`--svl-accent`、
+`--svl-on-accent`、`--svl-border`、`--svl-surface`、`--svl-error`、
+`--svl-radius` 和 `--svl-app-surface`。文字颜色和字体继承自你的页面。
+
 ## 命令式 API
 
 当外层组件需要控制列表时，使用 ref：
@@ -346,6 +598,8 @@ function AddMessageButton() {
 - `scrollerElement()`
 - `cancelSmoothScroll()`
 - `height(item)`
+- `keepInPlace(element, change)`：执行一个会改变行高的操作（例如展开卡片），并让
+  `element` 留在屏幕上的原位。请在事件处理函数里调用。
 
 ## 滚动修饰符
 
@@ -462,8 +716,9 @@ harness.restore();
 ## 版本策略
 
 从 1.0 开始，本包遵循[语义化版本](https://semver.org/lang/zh-CN/)：
-`sogna-virtual-list` 和 `sogna-virtual-list/testing` 导出的一切都是公开 API，
-只有在新的主版本中才会出现不兼容的改动。从 0.x 升级？请看
+`sogna-virtual-list`、`sogna-virtual-list/chat` 和 `sogna-virtual-list/testing`
+导出的一切都是公开 API，只有在新的主版本中才会出现不兼容的改动。`svl-` 开头的类名
+不属于公开 API，请使用 CSS 变量。从 0.x 升级？请看
 [1.0.0 的更新日志](./CHANGELOG.md#100)，需要改的只有三处。
 
 ## 开发

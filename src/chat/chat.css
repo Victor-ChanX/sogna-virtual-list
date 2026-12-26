@@ -1,0 +1,531 @@
+/* Styles for sogna-virtual-list/chat.
+   Text color and font come from your page. The greys are translucent, so they
+   work on light and dark backgrounds. Override the variables on any ancestor. */
+.svl-message,
+.svl-lightbox {
+  --_border: var(--svl-border, rgba(127, 127, 127, 0.35));
+  --_surface: var(--svl-surface, rgba(127, 127, 127, 0.08));
+  --_accent: var(--svl-accent, #2563eb);
+  --_on-accent: var(--svl-on-accent, #fff);
+  --_error: var(--svl-error, #d92d20);
+  --_radius: var(--svl-radius, 10px);
+}
+
+.svl-message {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.svl-message *,
+.svl-lightbox,
+.svl-lightbox * {
+  box-sizing: border-box;
+}
+
+.svl-message button,
+.svl-message input,
+.svl-message select,
+.svl-message textarea,
+.svl-lightbox button {
+  color: inherit;
+  font: inherit;
+}
+
+.svl-message :focus-visible,
+.svl-lightbox :focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}
+
+.svl-text {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.svl-box {
+  background: var(--_surface);
+  border: 1px solid var(--_border);
+  border-radius: var(--_radius);
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.svl-note,
+.svl-pending {
+  opacity: 0.75;
+  padding: 10px 14px;
+}
+
+.svl-pending {
+  min-height: 96px;
+  width: 320px;
+}
+
+.svl-title {
+  font-weight: 600;
+}
+
+.svl-description,
+.svl-help,
+.svl-file-detail {
+  opacity: 0.75;
+}
+
+.svl-help,
+.svl-file-detail,
+.svl-error {
+  font-size: 0.875em;
+}
+
+.svl-message .svl-error {
+  color: var(--_error);
+  opacity: 1;
+}
+
+.svl-link {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.svl-button {
+  background: transparent;
+  border: 1px solid var(--_border);
+  border-radius: calc(var(--_radius) * 0.7);
+  color: inherit;
+  cursor: pointer;
+  display: inline-block;
+  padding: 6px 14px;
+  text-decoration: none;
+}
+
+.svl-message .svl-primary {
+  background: var(--_accent);
+  border-color: var(--_accent);
+  color: var(--_on-accent);
+}
+
+.svl-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Images */
+.svl-images {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+
+.svl-image {
+  background: var(--_surface);
+  border-radius: var(--_radius);
+  max-width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.svl-image-button {
+  background: none;
+  border: 0;
+  cursor: zoom-in;
+  display: block;
+  height: 100%;
+  padding: 0;
+  width: 100%;
+}
+
+.svl-message .svl-image-button:focus-visible {
+  outline-offset: -3px;
+}
+
+.svl-image-button img {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+.svl-image-note,
+.svl-image-more {
+  align-items: center;
+  display: flex;
+  height: 100%;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+}
+
+.svl-image-more {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 1.4em;
+  inset: 0;
+  position: absolute;
+}
+
+.svl-image-upload {
+  background: rgba(0, 0, 0, 0.65);
+  bottom: 0;
+  color: #fff;
+  left: 0;
+  padding: 6px 8px;
+  position: absolute;
+  right: 0;
+}
+
+.svl-message .svl-image-upload .svl-error {
+  color: inherit;
+}
+
+.svl-upload {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  min-height: 1.5em;
+}
+
+.svl-progress {
+  accent-color: var(--_accent);
+  height: 6px;
+  width: 100%;
+}
+
+/* Files */
+.svl-file {
+  align-items: center;
+  color: inherit;
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  text-align: start;
+  text-decoration: none;
+  width: 320px;
+}
+
+button.svl-file,
+a.svl-file {
+  cursor: pointer;
+}
+
+.svl-file-icon {
+  fill: none;
+  flex: none;
+  height: 24px;
+  opacity: 0.7;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  width: 24px;
+}
+
+.svl-file-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.svl-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.svl-file-detail {
+  min-height: 1.5em;
+}
+
+/* Tables */
+.svl-table {
+  overflow: hidden;
+}
+
+.svl-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.svl-message .svl-table-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.svl-table table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+
+.svl-table caption {
+  font-weight: 600;
+  padding: 10px 14px 4px;
+  text-align: start;
+}
+
+.svl-table th,
+.svl-table td {
+  border-bottom: 1px solid var(--_border);
+  font-variant-numeric: tabular-nums;
+  max-width: 320px;
+  min-width: 64px;
+  overflow-wrap: break-word;
+  padding: 7px 14px;
+  vertical-align: top;
+}
+
+.svl-table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.svl-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  padding: 4px 14px;
+}
+
+/* Cards */
+.svl-card {
+  overflow: hidden;
+  width: 360px;
+}
+
+.svl-card-image {
+  aspect-ratio: 16 / 9;
+  background: var(--_surface);
+}
+
+.svl-card-image img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.svl-card-body,
+.svl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.svl-fields {
+  margin: 0;
+}
+
+.svl-fields > div {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+
+.svl-fields dt {
+  opacity: 0.75;
+}
+
+.svl-fields dd {
+  margin: 0;
+  text-align: end;
+}
+
+.svl-buttons {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Forms */
+.svl-form {
+  width: 400px;
+}
+
+.svl-form fieldset {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.svl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.svl-field input:not([type="radio"], [type="checkbox"]),
+.svl-field select,
+.svl-field textarea {
+  background: transparent;
+  border: 1px solid var(--_border);
+  border-radius: calc(var(--_radius) * 0.7);
+  max-width: 100%;
+  min-height: 2.4em;
+  padding: 6px 10px;
+  width: 100%;
+}
+
+.svl-field select option {
+  background: Canvas;
+  color: CanvasText;
+}
+
+.svl-field textarea {
+  resize: vertical;
+}
+
+.svl-message .svl-field [aria-invalid="true"] {
+  border-color: var(--_error);
+}
+
+.svl-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.svl-option {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.svl-option input {
+  accent-color: var(--_accent);
+}
+
+.svl-form-footer {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 2.6em;
+}
+
+.svl-audio {
+  display: block;
+  height: 54px;
+  max-width: 100%;
+  width: 320px;
+}
+
+/* MCP Apps. A light page whatever the theme: generated markup rarely sets both
+   its text and its background color. */
+.svl-app {
+  max-width: 100%;
+  width: 640px;
+}
+
+.svl-app-frame {
+  overflow: hidden;
+}
+
+.svl-app-frame.svl-box {
+  background: var(--svl-app-surface, #fff);
+}
+
+.svl-app iframe {
+  border: 0;
+  color-scheme: light;
+  display: block;
+  width: 100%;
+}
+
+/* Image viewer */
+.svl-lightbox {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  height: 100%;
+  inset: 0;
+  justify-content: center;
+  margin: 0;
+  max-height: none;
+  max-width: none;
+  overflow: hidden;
+  padding: 64px 16px;
+  position: fixed;
+  width: 100%;
+}
+
+.svl-lightbox:focus {
+  outline: none;
+}
+
+.svl-lightbox[open] {
+  display: flex;
+}
+
+.svl-lightbox::backdrop {
+  background: rgba(0, 0, 0, 0.88);
+}
+
+.svl-lightbox-image {
+  max-height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.svl-lightbox-button {
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 7px 14px;
+  text-decoration: none;
+}
+
+.svl-lightbox-close,
+.svl-lightbox-download {
+  position: absolute;
+  top: 12px;
+}
+
+.svl-lightbox-close {
+  right: 12px;
+}
+
+.svl-lightbox-download {
+  left: 12px;
+}
+
+.svl-lightbox-nav {
+  align-items: center;
+  bottom: 12px;
+  display: flex;
+  gap: 14px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+@media (pointer: coarse) {
+  .svl-button,
+  .svl-link,
+  .svl-option {
+    min-height: 44px;
+  }
+
+  /* iOS zooms the page into inputs with smaller text. */
+  .svl-message .svl-field input,
+  .svl-message .svl-field select,
+  .svl-message .svl-field textarea {
+    font-size: max(16px, 1em);
+  }
+}

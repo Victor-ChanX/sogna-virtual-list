@@ -224,6 +224,17 @@ export interface SognaVirtualListMethods<Data = unknown, Context = unknown> {
   getScrollLocation: () => ListScrollLocation;
   cancelSmoothScroll: () => void;
   height: (item: Data) => number;
+  /**
+   * Run a change that resizes a row — expanding a card, showing more table
+   * rows — and leave `element` where it is on screen, as far as the scroll
+   * range allows. Pass the control the reader just used. Without this, a list
+   * that sits at the bottom stays at the bottom, and the growth pushes that
+   * control upward.
+   *
+   * `change` runs inside `flushSync`: call this from an event handler, not
+   * while rendering or in an effect.
+   */
+  keepInPlace: (element: Element, change: () => void) => void;
 }
 
 export interface SognaVirtualListProps<Data, Context> extends ScrollerProps {

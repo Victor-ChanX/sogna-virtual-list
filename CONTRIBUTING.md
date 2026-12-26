@@ -43,6 +43,7 @@ single test with `-g "<part of its name>"`.
 | `src/engine/` | Framework-agnostic core: data, measured heights (a Fenwick tree), scroll position, pending scroll repairs. No React, no DOM writes. |
 | `src/engine/scroll-port.ts` | The only code that knows which element scrolls (the list itself, the window, or a parent). |
 | `src/components/` | The React component, which binds the engine through `useSyncExternalStore`. |
+| `src/chat/` | The optional `sogna-virtual-list/chat` entry: renderers for rich messages. It may use the list's contexts; the list must not import from it. |
 | `src/testing/` | Test helpers that are part of the public API. |
 | `e2e/` | Playwright specs and the fixture page they drive. |
 

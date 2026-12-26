@@ -115,6 +115,12 @@ export interface ListEngine<Data> {
   measureItem(index: number, height: number): boolean;
   /** Whether the item at `index` has a real (non-estimated) height. */
   isMeasured(index: number): boolean;
+  /**
+   * While on, measurements only update the geometry: they neither follow the
+   * bottom nor compensate the scroll position. For a caller that repairs the
+   * position itself.
+   */
+  setMeasureReactionsPaused(paused: boolean): void;
 
   // --- pending scroll intents ---
   /**
@@ -205,6 +211,9 @@ export function createListEngine<Data>(
 
   let location: ListScrollLocation = EMPTY_SCROLL_LOCATION;
   let suppressMeasureReactions = false;
+  // Unlike the flag above, which one flush clears, this one is held by a
+  // caller across several commits (see `keepInPlace`).
+  let measureReactionsPaused = false;
   // Accumulated scrollTop correction for height changes that happened
   // entirely above the viewport (window resize re-wrapping rows, unmeasured
   // rows measuring in as the user scrolls up). Without it the content shifts
@@ -726,10 +735,11 @@ export function createListEngine<Data>(
       // there follows the bottom instead) and while an anchor or explicit
       // target is pending — that repair already accounts for this
       // measurement, and compensating here would double-count.
-      const followsBottom = !suppressMeasureReactions && location.isAtBottom;
+      const quiet = suppressMeasureReactions || measureReactionsPaused;
+      const followsBottom = !quiet && location.isAtBottom;
 
       if (
-        !suppressMeasureReactions &&
+        !quiet &&
         !followsBottom &&
         !pending.hasPending() &&
         measureAnchor === null
@@ -756,6 +766,13 @@ export function createListEngine<Data>(
       if (index < 0 || index >= data.length) return false;
 
       return sizeCache.has(config.itemIdentity(data[index] as Data));
+    },
+
+    setMeasureReactionsPaused(paused) {
+      // Bank what an open anchor has seen; it must not absorb the changes
+      // the caller is about to account for.
+      settleMeasureAnchor();
+      measureReactionsPaused = paused;
     },
 
     captureAnchor(index) {
