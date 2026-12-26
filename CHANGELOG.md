@@ -2,7 +2,8 @@
 
 ## 1.1.0
 
-Rich chat messages. Nothing changes for existing lists.
+Rich chat messages, and fixes for reading history on phones. The API of existing
+lists does not change.
 
 ### Added
 
@@ -23,6 +24,23 @@ Rich chat messages. Nothing changes for existing lists.
   makes it a new component on every render and remounts all rows: form fields
   lose the focus and embedded apps reload. The README examples now define it
   outside the component.
+
+### Fixed
+
+- **iOS: scrolling up through history.** iOS ignores scroll positions that are
+  set while a finger drags the list or momentum runs. Messages loaded above
+  during a drag threw the reader to the top of the new page, and rows turning
+  out taller or shorter than estimated made the text jump and stopped a flick
+  early. Such corrections now wait until the scroller is at rest, without
+  anything moving on screen.
+- **A list at the bottom stays there when the space around the messages
+  changes:** an on-screen keyboard that resizes the page, a phone turned on its
+  side, or a `Footer` or `StickyFooter` that grows, such as a composer or a
+  typing indicator. The last messages used to end up out of sight, and streaming
+  replies were no longer followed.
+- Loading or trimming history above no longer creates the rows on screen again.
+  A field being filled in keeps the focus, and an app in a message is not
+  reloaded.
 
 ### Changed
 

@@ -125,7 +125,8 @@ export interface ListEngine<Data> {
   // --- pending scroll intents ---
   /**
    * Anchor the current viewport to an item so an upcoming structural change
-   * keeps it visually in place. Defaults to the first visible item.
+   * keeps it visually in place. Defaults to the first visible item with a
+   * real height.
    */
   captureAnchor(index?: number): void;
   requestScrollTo(location: ItemLocation): void;
@@ -346,13 +347,37 @@ export function createListEngine<Data>(
     notify();
   };
 
+  /** How far an item has moved from the place it was anchored at. */
+  const anchorDelta = (identityKey: unknown, prevOffset: number) => {
+    const index = indexOfIdentity(identityKey);
+    // Anchor item is gone (e.g. trimmed); nothing to repair against.
+    if (index === -1) return 0;
+
+    return (
+      listStartOffset() + shortListOffset() + tree.prefixSum(index) - prevOffset
+    );
+  };
+
   const buildVisibleItems = (): VisibleItem<Data>[] => {
     const itemCount = data.length;
     if (itemCount === 0 || listViewportHeight() <= 0) return [];
 
-    const minVisible = Math.max(0, listScrollTop() - config.increaseViewportBy);
-    const maxVisible =
-      listScrollTop() + listViewportHeight() + config.increaseViewportBy;
+    // Items were added or removed above, and the scroll position follows after
+    // this render. Render the rows for that position right away: the ones for
+    // the old position would replace every row on screen for one commit, and
+    // the rows that come back are new elements, without focus or state.
+    const anchor = pending.peek();
+    const ahead =
+      anchor?.kind === "anchor"
+        ? anchorDelta(anchor.identityKey, anchor.prevOffset)
+        : 0;
+    const top = Math.max(
+      0,
+      scrollTop + ahead - listStartOffset() - shortListOffset(),
+    );
+
+    const minVisible = Math.max(0, top - config.increaseViewportBy);
+    const maxVisible = top + listViewportHeight() + config.increaseViewportBy;
 
     const start = tree.indexAtOffset(minVisible);
     const end = Math.min(itemCount - 1, tree.indexAtOffset(maxVisible));
@@ -605,6 +630,25 @@ export function createListEngine<Data>(
     return -1;
   };
 
+  const bottomScrollTop = () => Math.max(0, scrollHeight() - viewportHeight);
+
+  /**
+   * Call before the room around the items changes: a keyboard opens, a phone
+   * is turned, a footer grows. A list that rests on its end has to rest there
+   * afterwards as well; the scroller itself only keeps `scrollTop`.
+   */
+  const keepBottom = () => {
+    if (data.length === 0 || viewportHeight <= 0 || !location.isAtBottom) return;
+    // Everything fits, so a top-aligned list rests on its start as well, and
+    // that is where it stays.
+    if (location.isAtTop && config.shortSizeAlign === "top") return;
+    // With an external scroller the reader can be past the list, reading what
+    // follows it on the page.
+    if (scrollTop > bottomScrollTop() + config.atBottomThreshold) return;
+
+    pending.armFollowBottom("auto");
+  };
+
   const engine: ListEngine<Data> = {
     subscribe(listener) {
       listeners.add(listener);
@@ -651,6 +695,7 @@ export function createListEngine<Data>(
       if (height === viewportHeight) return;
 
       settleMeasureAnchor();
+      keepBottom();
       viewportHeight = height;
       markDirty();
     },
@@ -658,6 +703,7 @@ export function createListEngine<Data>(
       if (approximatelyEqual(chrome[part], height, HEIGHT_EPSILON)) return;
 
       settleMeasureAnchor();
+      keepBottom();
       chrome[part] = height;
       markDirty();
     },
@@ -778,8 +824,10 @@ export function createListEngine<Data>(
     captureAnchor(index) {
       if (data.length === 0) return;
 
+      // Not simply the first visible row: that one may have just come into view,
+      // and measuring it would push down everything the reader looks at.
       const anchorIndex = Math.min(
-        Math.max(index ?? location.firstVisibleItemIndex, 0),
+        Math.max(index ?? captureMeasureAnchor()?.index ?? 0, 0),
         data.length - 1,
       );
 
@@ -829,14 +877,7 @@ export function createListEngine<Data>(
       }
 
       if (resolution.kind === "anchor") {
-        const index = indexOfIdentity(resolution.identityKey);
-        // Anchor item is gone (e.g. trimmed); nothing to repair against.
-        if (index === -1) return null;
-
-        const nextOffset =
-          listStartOffset() + shortListOffset() + tree.prefixSum(index);
-        const delta = nextOffset - resolution.prevOffset;
-
+        const delta = anchorDelta(resolution.identityKey, resolution.prevOffset);
         if (delta === 0) return null;
 
         return {
@@ -847,7 +888,7 @@ export function createListEngine<Data>(
       }
 
       return {
-        top: engine.bottomScrollTop(),
+        top: bottomScrollTop(),
         behavior: resolution.behavior,
         kind: "follow-bottom",
       };
@@ -879,9 +920,7 @@ export function createListEngine<Data>(
       return { ...chrome };
     },
     scrollTargetFor,
-    bottomScrollTop() {
-      return Math.max(0, scrollHeight() - viewportHeight);
-    },
+    bottomScrollTop,
     indexOfIdentity,
   };
 

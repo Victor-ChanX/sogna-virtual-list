@@ -20,6 +20,8 @@
  *               external modes put a banner above the list, as a real page
  *               would have.
  * - `pad`       padding in px on the list's own scroller (default 0)
+ * - `footer`    `end` puts a footer after the last message, `sticky` one that
+ *               stays in view, like a composer. Specs resize `#footer`.
  * - `groups`    group size; when set, every N consecutive messages form a
  *               group with a header (default 0, no grouping)
  */
@@ -90,6 +92,7 @@ const strict = params.get("strict") === "1";
 const scrollerMode = params.get("scroller") ?? "own";
 const groupSize = Number(params.get("groups") ?? 0);
 const scrollerPadding = Number(params.get("pad") ?? 0);
+const footerMode = params.get("footer");
 
 /** Height of the banner above the list in the external-scroller modes. */
 export const BANNER_HEIGHT = 180;
@@ -159,6 +162,8 @@ function GroupHeader({ group, sticky }: { group: React.Key; sticky: boolean }) {
     </div>
   );
 }
+
+const Footer = () => <div id="footer" style={{ background: "#efe", height: 40 }} />;
 
 function Row({ data }: { data: Message }) {
   return (
@@ -455,6 +460,8 @@ function App() {
         : {})}
       {...(scrollerMode === "window" ? { useWindowScroll: true } : {})}
       {...(scrollerMode === "parent" ? { customScrollParent: parent } : {})}
+      {...(footerMode === "end" ? { Footer } : {})}
+      {...(footerMode === "sticky" ? { StickyFooter: Footer } : {})}
       ItemContent={Row}
       onStartReached={onStartReached}
       onEndReached={() => {

@@ -68,8 +68,10 @@ When you fix a bug, first add a test that fails without the fix.
 Emulation covers touch input, phone viewports and high pixel densities, and
 Chromium can replay real touch flings with momentum. It cannot reproduce iOS
 Safari's momentum scrolling, rubber-band overscroll at the edges, or the
-toolbar that collapses as you scroll. For a change that could affect those,
-try it in Safari in the iOS Simulator (Xcode) or on a phone, by opening the
+toolbar that collapses as you scroll. The tests named `iOS: …` in
+`e2e/chat.spec.ts` stand in for one part of that: they put the scroll position
+of a drag back in every frame, as iOS does (see `src/engine/ios-gestures.ts`).
+For a change that could affect the rest, try it in Safari in the iOS Simulator (Xcode) or on a phone, by opening the
 e2e fixture page (`npx vite --config e2e/vite.config.ts --host`) and
 streaming, scrolling up and loading history by hand.
 

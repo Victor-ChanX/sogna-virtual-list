@@ -60,10 +60,10 @@ its [chat guide](https://tanstack.com/virtual/latest/docs/chat);
 - **Mobile coverage is emulated, not on real devices.** Besides the desktop
   suite, a phone suite runs in Pixel 7 and iPhone 15 profiles (touch input,
   phone viewports, pixel densities of 2.625 and 3), including real touch
-  flings with momentum in Chromium. iOS Safari's own momentum scrolling,
-  rubber-band overscroll and collapsing toolbar are not covered by automated
-  tests. TanStack Virtual, for comparison, includes a module for iOS gestures
-  in its core package.
+  flings with momentum in Chromium. iOS Safari moves the scroller on its own
+  during a drag and the momentum after it; the list handles that, and tests
+  imitate it, but Safari's own momentum, rubber-band overscroll and collapsing
+  toolbar are only checked by hand, in the iOS Simulator.
 - **Very large lists cost more per update.** Scrolling is O(log n) and stays
   around 1 µs per scroll update at any size. But every *data change* — a
   streamed token, a prepended page — is O(n) in the list length:
