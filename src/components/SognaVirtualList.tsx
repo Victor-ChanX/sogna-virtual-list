@@ -51,6 +51,7 @@ const isDevelopment = () =>
 
 /** Warned once per page, not once per list. */
 let warnedMissingKey = false;
+let warnedInlineComponent = false;
 
 // useLayoutEffect warns during SSR; fall back to useEffect on the server.
 const useIsomorphicLayoutEffect =
@@ -809,6 +810,30 @@ function SognaVirtualListInner<Data, Context>(
         "computeItemKey={({ data }) => data.id}.",
     );
   }, [keyMissing]);
+
+  // Development hint: a function written inline in JSX is a new component type
+  // on every render, so React remounts all rows each time. The same source
+  // text tells it from a deliberate switch to another component; the count
+  // leaves room for a hot reload, which also creates the function again.
+  const lastItemContent = useRef(ItemContent);
+  const inlineRenders = useRef(0);
+  useEffect(() => {
+    const last = lastItemContent.current;
+    lastItemContent.current = ItemContent;
+    if (warnedInlineComponent || last === ItemContent || !isDevelopment()) return;
+    if (typeof last !== "function" || String(last) !== String(ItemContent)) return;
+
+    inlineRenders.current += 1;
+    if (inlineRenders.current < 3) return;
+
+    warnedInlineComponent = true;
+    console.warn(
+      "sogna-virtual-list: ItemContent is a new function on every render. It " +
+        "is used as a component, so all rows remount each time: fields lose " +
+        "the focus and embedded apps reload. Define it outside your " +
+        "component and pass changing values through `context`.",
+    );
+  }, [ItemContent]);
 
   // With an external scroller the scroll events come from it, not from the
   // root element's `onScroll`.

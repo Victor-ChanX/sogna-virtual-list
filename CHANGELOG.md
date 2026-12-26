@@ -19,6 +19,10 @@ Rich chat messages. Nothing changes for existing lists.
   bottom of the list expanded something, the list stayed at the bottom and the
   control they had just used jumped up by the added height. Wrap the change in
   this method and the control stays where it is.
+- A development-only warning when `ItemContent` is written inline in JSX. That
+  makes it a new component on every render and remounts all rows: form fields
+  lose the focus and embedded apps reload. The README examples now define it
+  outside the component.
 
 ### Changed
 
