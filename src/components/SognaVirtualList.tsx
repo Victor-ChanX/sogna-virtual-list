@@ -22,6 +22,8 @@ import type { ItemMeasurer } from "../engine/dom-adapter";
 import { createListEngine } from "../engine/engine";
 import type { ListEngine, ResolvedPendingScroll } from "../engine/engine";
 import { normalizeLocation } from "../engine/list-math";
+import { createScrollGestures, isIOS } from "../engine/ios-gestures";
+import type { ScrollGestures } from "../engine/ios-gestures";
 import { createScrollPort, isWindow } from "../engine/scroll-port";
 import type { ExternalScroller, ScrollPort } from "../engine/scroll-port";
 import { createSmoothScrollController } from "../engine/smooth-scroll";
@@ -51,6 +53,7 @@ const isDevelopment = () =>
 
 /** Warned once per page, not once per list. */
 let warnedMissingKey = false;
+let warnedInlineComponent = false;
 
 // useLayoutEffect warns during SSR; fall back to useEffect on the server.
 const useIsomorphicLayoutEffect =
@@ -253,6 +256,8 @@ function SognaVirtualListInner<Data, Context>(
 
   const initialLocationAppliedRef = useRef(false);
   const scrollRafRef = useRef<number | null>(null);
+  const syncListLayoutRef = useRef<() => void>(() => undefined);
+  const headerShiftedRef = useRef(false);
   // Multi-pass settle state: a jump computed from estimated heights lands
   // wrong once real measurements arrive; the flush effect keeps re-applying
   // the live target (bounded) until the geometry stabilizes.
@@ -269,6 +274,7 @@ function SognaVirtualListInner<Data, Context>(
   // --- engine, smooth scroll, and item measurer: created exactly once ---
   const engineRef = useRef<ListEngine<Data> | null>(null);
   const portRef = useRef<ScrollPort | null>(null);
+  const gesturesRef = useRef<ScrollGestures | null>(null);
   const smoothScrollRef = useRef<SmoothScrollController | null>(null);
   const measurerRef = useRef<ItemMeasurer | null>(null);
 
@@ -301,9 +307,12 @@ function SognaVirtualListInner<Data, Context>(
   const engine = engineRef.current;
 
   if (portRef.current === null) {
+    gesturesRef.current = isIOS() ? createScrollGestures() : null;
     portRef.current = createScrollPort(
       () => scrollerRef.current,
       () => externalScrollerRef.current,
+      gesturesRef.current,
+      () => syncListLayoutRef.current(),
     );
   }
 
@@ -324,10 +333,26 @@ function SognaVirtualListInner<Data, Context>(
   /** Sync the list container's height/margin styles imperatively so a
    * scrollTop write that follows never clamps against stale geometry. */
   const syncListLayout = useCallback(() => {
+    // Usually 0; see `scroll-port.ts`. The list is drawn further up and gives
+    // up the same amount of its height, so everything below moves along.
+    const shift = port.shift();
+
+    const header = headerRef.current;
+    // Left alone otherwise: a custom wrapper may have a transform of its own.
+    if (header && (shift !== 0 || headerShiftedRef.current)) {
+      header.style.transform = shift === 0 ? "" : `translateY(${-shift}px)`;
+      headerShiftedRef.current = shift !== 0;
+    }
+
     const list = listRef.current;
     if (!list) return;
 
-    const heightPx = `${engine.totalListHeight()}px`;
+    const topPx = shift === 0 ? "" : `${-shift}px`;
+    if (list.style.top !== topPx) {
+      list.style.top = topPx;
+    }
+
+    const heightPx = `${Math.max(0, engine.totalListHeight() - shift)}px`;
     if (list.style.height !== heightPx) {
       list.style.height = heightPx;
     }
@@ -336,7 +361,8 @@ function SognaVirtualListInner<Data, Context>(
     if (list.style.marginTop !== marginPx) {
       list.style.marginTop = marginPx;
     }
-  }, [engine]);
+  }, [engine, port]);
+  syncListLayoutRef.current = syncListLayout;
 
   /** Compensate for above-viewport height changes (window resize reflow,
    * late measurements while scrolling up) so content never shifts under the
@@ -457,9 +483,15 @@ function SognaVirtualListInner<Data, Context>(
   /** Pull the freshest scrollTop out of the DOM before making decisions —
    * scroll events are rAF-coalesced, so the engine can lag by a frame. */
   const syncScrollTop = useCallback(() => {
-    if (scrollerRef.current) {
-      engine.updateScrollTop(port.scrollTop);
+    if (!scrollerRef.current) return;
+
+    // A scroller that has just become taller moves back from its end, and iOS
+    // reports that move before the new height. Together with the old height,
+    // the new position would look like a reader who has left the bottom.
+    if (!testingContextRef.current) {
+      engine.setViewportHeight(port.viewportHeight());
     }
+    engine.updateScrollTop(port.scrollTop);
   }, [engine, port]);
 
   const handleScroll = useCallback(() => {
@@ -809,6 +841,37 @@ function SognaVirtualListInner<Data, Context>(
         "computeItemKey={({ data }) => data.id}.",
     );
   }, [keyMissing]);
+
+  // Development hint: a function written inline in JSX is a new component type
+  // on every render, so React remounts all rows each time. The same source
+  // text tells it from a deliberate switch to another component; the count
+  // leaves room for a hot reload, which also creates the function again.
+  const lastItemContent = useRef(ItemContent);
+  const inlineRenders = useRef(0);
+  useEffect(() => {
+    const last = lastItemContent.current;
+    lastItemContent.current = ItemContent;
+    if (warnedInlineComponent || last === ItemContent || !isDevelopment()) return;
+    if (typeof last !== "function" || String(last) !== String(ItemContent)) return;
+
+    inlineRenders.current += 1;
+    if (inlineRenders.current < 3) return;
+
+    warnedInlineComponent = true;
+    console.warn(
+      "sogna-virtual-list: ItemContent is a new function on every render. It " +
+        "is used as a component, so all rows remount each time: fields lose " +
+        "the focus and embedded apps reload. Define it outside your " +
+        "component and pass changing values through `context`.",
+    );
+  }, [ItemContent]);
+
+  useEffect(() => {
+    const target = port.eventTarget();
+    if (!target) return;
+
+    return gesturesRef.current?.attach(target, port.scrollerTop);
+  }, [externalScroller, port]);
 
   // With an external scroller the scroll events come from it, not from the
   // root element's `onScroll`.

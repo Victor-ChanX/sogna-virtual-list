@@ -78,6 +78,16 @@ type Message = {
   text: string;
 };
 
+function MessageRow({ data }: { data: Message }) {
+  return (
+    <div style={{ padding: "6px 12px" }}>
+      <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {data.text}
+      </div>
+    </div>
+  );
+}
+
 export function ChatList({ messages }: { messages: Message[] }) {
   return (
     <SognaVirtualList<Message, null>
@@ -86,18 +96,16 @@ export function ChatList({ messages }: { messages: Message[] }) {
       }}
       context={null}
       computeItemKey={({ data }) => data.id}
-      ItemContent={({ data }) => (
-        <div style={{ padding: "6px 12px" }}>
-          <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-            {data.text}
-          </div>
-        </div>
-      )}
+      ItemContent={MessageRow}
       style={{ height: 480, width: "100%" }}
     />
   );
 }
 ```
+
+`ItemContent` 是组件，请像上面这样定义在渲染列表的组件外面。如果在 JSX 里写成行内
+函数，每次渲染都会得到一个新组件，所有行都会重新挂载：表单输入框会失去焦点，内嵌的应用会
+重新加载。`Footer` 等其他插槽也一样。回调等会变化的值请通过 `context` 传入。
 
 如果需要经典的聊天窗口效果——对话较短时内容贴在底部，初始视图停在最新一条——
 请使用 `messageFlow="bottom-up"`。
@@ -108,7 +116,7 @@ export function ChatList({ messages }: { messages: Message[] }) {
   messageFlow="bottom-up"
   context={null}
   computeItemKey={({ data }) => data.id}
-  ItemContent={({ data }) => <div>{data.text}</div>}
+  ItemContent={MessageRow}
   style={{ height: 480 }}
 />
 ```
@@ -129,6 +137,10 @@ type Message = {
   content: string;
 };
 
+function MessageRow({ data }: { data: Message }) {
+  return <div>{data.content}</div>;
+}
+
 function StreamingChat({ messages }: { messages: Message[] }) {
   const data: DataWithScrollModifier<Message> = {
     data: messages,
@@ -143,7 +155,7 @@ function StreamingChat({ messages }: { messages: Message[] }) {
       data={data}
       context={null}
       computeItemKey={({ data }) => data.id}
-      ItemContent={({ data }) => <div>{data.content}</div>}
+      ItemContent={MessageRow}
       style={{ height: "100%" }}
     />
   );
@@ -200,7 +212,7 @@ const data = {
     data={{ data: messages }}
     context={null}
     computeItemKey={({ data }) => data.id}
-    ItemContent={({ data }) => <div>{data.text}</div>}
+    ItemContent={MessageRow}
   />
 </main>
 ```
@@ -222,7 +234,7 @@ function Panel({ messages }: { messages: Message[] }) {
           data={{ data: messages }}
           context={null}
           computeItemKey={({ data }) => data.id}
-          ItemContent={({ data }) => <div>{data.text}</div>}
+          ItemContent={MessageRow}
         />
       ) : null}
     </div>
@@ -241,15 +253,17 @@ function Panel({ messages }: { messages: Message[] }) {
 `GroupHeader` 渲染标题。相邻且返回值相同的条目属于同一组。
 
 ```tsx
+function DayHeader({ group, sticky }: { group: React.Key; sticky: boolean }) {
+  return <div className={sticky ? "day day-pinned" : "day"}>{group}</div>;
+}
+
 <SognaVirtualList<Message, null>
   data={{ data: messages }}
   context={null}
   computeItemKey={({ data }) => data.id}
   computeItemGroup={({ data }) => data.sentAt.slice(0, 10)} // "2026-05-06"
-  GroupHeader={({ group, sticky }) => (
-    <div className={sticky ? "day day-pinned" : "day"}>{group}</div>
-  )}
-  ItemContent={({ data }) => <div>{data.text}</div>}
+  GroupHeader={DayHeader}
+  ItemContent={MessageRow}
   style={{ height: 480 }}
 />
 ```
@@ -323,6 +337,10 @@ import "sogna-virtual-list/chat.css";
 
 type Message = { id: string; role: "user" | "assistant"; parts: ChatPart[] };
 
+function MessageRow({ data }: { data: Message }) {
+  return <MessageContent messageId={data.id} parts={data.parts} />;
+}
+
 export function Chat({ messages }: { messages: Message[] }) {
   return (
     <ChatContentProvider
@@ -337,9 +355,7 @@ export function Chat({ messages }: { messages: Message[] }) {
         context={null}
         computeItemKey={({ data }) => data.id}
         itemIdentity={(message) => message.id}
-        ItemContent={({ data }) => (
-          <MessageContent messageId={data.id} parts={data.parts} />
-        )}
+        ItemContent={MessageRow}
         style={{ height: 480 }}
       />
     </ChatContentProvider>
@@ -529,7 +545,7 @@ const ref = createRef<SognaVirtualListMethods<Message, null>>();
   ref={ref}
   data={{ data: messages }}
   context={null}
-  ItemContent={({ data }) => <div>{data.text}</div>}
+  ItemContent={MessageRow}
 />;
 
 ref.current?.scrollToItem({ index: "LAST", align: "end", behavior: "smooth" });
@@ -650,7 +666,7 @@ type ScrollModifier =
 - `context`：传给各渲染插槽的任意值。
 - `messageFlow`：默认 `"top-down"`。经典的贴底聊天行为请使用 `"bottom-up"`。
 - `computeItemKey`：稳定的 key 解析函数。
-- `ItemContent`：条目渲染组件。
+- `ItemContent`：条目渲染组件，请定义在你的组件外面。
 - `Header`、`StickyHeader`、`Footer`、`StickyFooter`、`EmptyPlaceholder`：
   可选的插槽组件。
 - `ScrollElement`：自定义滚动元素组件，或 `"div"`。
@@ -695,7 +711,7 @@ render(
     <SognaVirtualList
       data={{ data: messages }}
       context={null}
-      ItemContent={({ data }) => <div>{data.text}</div>}
+      ItemContent={MessageRow}
     />
   </SognaVirtualListTestingContext.Provider>,
 );

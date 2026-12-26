@@ -515,6 +515,20 @@ a.svl-file {
   transform: translateX(-50%);
 }
 
+/* iOS only. It gives native date fields a size of their own, too wide or too
+   narrow for the form depending on the version, and centers their text. */
+@supports (-webkit-touch-callout: none) {
+  .svl-field input[type="date"],
+  .svl-field input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .svl-field input::-webkit-date-and-time-value {
+    text-align: start;
+  }
+}
+
 @media (pointer: coarse) {
   .svl-button,
   .svl-link,

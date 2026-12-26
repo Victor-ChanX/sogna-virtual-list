@@ -87,6 +87,16 @@ type Message = {
   text: string;
 };
 
+function MessageRow({ data }: { data: Message }) {
+  return (
+    <div style={{ padding: "6px 12px" }}>
+      <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {data.text}
+      </div>
+    </div>
+  );
+}
+
 export function ChatList({ messages }: { messages: Message[] }) {
   return (
     <SognaVirtualList<Message, null>
@@ -95,18 +105,18 @@ export function ChatList({ messages }: { messages: Message[] }) {
       }}
       context={null}
       computeItemKey={({ data }) => data.id}
-      ItemContent={({ data }) => (
-        <div style={{ padding: "6px 12px" }}>
-          <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-            {data.text}
-          </div>
-        </div>
-      )}
+      ItemContent={MessageRow}
       style={{ height: 480, width: "100%" }}
     />
   );
 }
 ```
+
+`ItemContent` is a component. Define it outside the component that renders the
+list, as above: a function written inline in JSX is a new component on every
+render, so all rows remount, form fields lose the focus and embedded apps
+reload. The same goes for `Footer` and the other slots. Pass values that change,
+such as callbacks, through `context`.
 
 For a classic chat window where short conversations sit at the bottom and the
 initial view opens on the latest item, use `messageFlow="bottom-up"`.
@@ -117,7 +127,7 @@ initial view opens on the latest item, use `messageFlow="bottom-up"`.
   messageFlow="bottom-up"
   context={null}
   computeItemKey={({ data }) => data.id}
-  ItemContent={({ data }) => <div>{data.text}</div>}
+  ItemContent={MessageRow}
   style={{ height: 480 }}
 />
 ```
@@ -139,6 +149,10 @@ type Message = {
   content: string;
 };
 
+function MessageRow({ data }: { data: Message }) {
+  return <div>{data.content}</div>;
+}
+
 function StreamingChat({ messages }: { messages: Message[] }) {
   const data: DataWithScrollModifier<Message> = {
     data: messages,
@@ -153,7 +167,7 @@ function StreamingChat({ messages }: { messages: Message[] }) {
       data={data}
       context={null}
       computeItemKey={({ data }) => data.id}
-      ItemContent={({ data }) => <div>{data.content}</div>}
+      ItemContent={MessageRow}
       style={{ height: "100%" }}
     />
   );
@@ -216,7 +230,7 @@ document scroll:
     data={{ data: messages }}
     context={null}
     computeItemKey={({ data }) => data.id}
-    ItemContent={({ data }) => <div>{data.text}</div>}
+    ItemContent={MessageRow}
   />
 </main>
 ```
@@ -239,7 +253,7 @@ function Panel({ messages }: { messages: Message[] }) {
           data={{ data: messages }}
           context={null}
           computeItemKey={({ data }) => data.id}
-          ItemContent={({ data }) => <div>{data.text}</div>}
+          ItemContent={MessageRow}
         />
       ) : null}
     </div>
@@ -260,15 +274,17 @@ Group consecutive items — chat messages by day, typically — with
 return the same value form a group.
 
 ```tsx
+function DayHeader({ group, sticky }: { group: React.Key; sticky: boolean }) {
+  return <div className={sticky ? "day day-pinned" : "day"}>{group}</div>;
+}
+
 <SognaVirtualList<Message, null>
   data={{ data: messages }}
   context={null}
   computeItemKey={({ data }) => data.id}
   computeItemGroup={({ data }) => data.sentAt.slice(0, 10)} // "2026-05-06"
-  GroupHeader={({ group, sticky }) => (
-    <div className={sticky ? "day day-pinned" : "day"}>{group}</div>
-  )}
-  ItemContent={({ data }) => <div>{data.text}</div>}
+  GroupHeader={DayHeader}
+  ItemContent={MessageRow}
   style={{ height: 480 }}
 />
 ```
@@ -346,6 +362,10 @@ import "sogna-virtual-list/chat.css";
 
 type Message = { id: string; role: "user" | "assistant"; parts: ChatPart[] };
 
+function MessageRow({ data }: { data: Message }) {
+  return <MessageContent messageId={data.id} parts={data.parts} />;
+}
+
 export function Chat({ messages }: { messages: Message[] }) {
   return (
     <ChatContentProvider
@@ -360,9 +380,7 @@ export function Chat({ messages }: { messages: Message[] }) {
         context={null}
         computeItemKey={({ data }) => data.id}
         itemIdentity={(message) => message.id}
-        ItemContent={({ data }) => (
-          <MessageContent messageId={data.id} parts={data.parts} />
-        )}
+        ItemContent={MessageRow}
         style={{ height: 480 }}
       />
     </ChatContentProvider>
@@ -574,7 +592,7 @@ const ref = createRef<SognaVirtualListMethods<Message, null>>();
   ref={ref}
   data={{ data: messages }}
   context={null}
-  ItemContent={({ data }) => <div>{data.text}</div>}
+  ItemContent={MessageRow}
 />;
 
 ref.current?.scrollToItem({ index: "LAST", align: "end", behavior: "smooth" });
@@ -699,7 +717,8 @@ Core props:
 - `messageFlow`: `"top-down"` by default. Use `"bottom-up"` for classic
   bottom-aligned chat behavior.
 - `computeItemKey`: stable key resolver.
-- `ItemContent`: item renderer.
+- `ItemContent`: component that renders an item. Define it outside your
+  component.
 - `Header`, `StickyHeader`, `Footer`, `StickyFooter`, `EmptyPlaceholder`:
   optional slot components.
 - `ScrollElement`: custom scroll element component or `"div"`.
@@ -748,7 +767,7 @@ render(
     <SognaVirtualList
       data={{ data: messages }}
       context={null}
-      ItemContent={({ data }) => <div>{data.text}</div>}
+      ItemContent={MessageRow}
     />
   </SognaVirtualListTestingContext.Provider>,
 );

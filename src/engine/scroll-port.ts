@@ -12,7 +12,15 @@
  * list has scrolled past it, and negative while the list still starts below
  * it. Everything downstream (the engine, smooth scrolling, scroll repair)
  * works in those coordinates and never needs to know which mode is active.
+ *
+ * On iOS it hides one more thing. While a gesture moves the scroller, writing
+ * a position has no effect (see `ios-gestures.ts`). The port then keeps the
+ * difference as a `shift`: the content is drawn that much further up, which
+ * looks the same as having scrolled. Once the scroller is at rest, the shift
+ * is traded for a real scroll position, and again nothing moves on screen.
  */
+
+import type { ScrollGestures } from "./ios-gestures";
 
 export type ExternalScroller = HTMLElement | Window;
 
@@ -36,6 +44,10 @@ export interface ScrollPort extends ScrollSurface {
   eventTarget: () => HTMLElement | Window | null;
   /** The element that scrolls — what `scrollerElement()` reports. */
   scrollingElement: () => HTMLElement | null;
+  /** How many pixels further up the content has to be drawn; 0 at rest. */
+  shift: () => number;
+  /** Position of the scroller itself, whatever it contains. */
+  scrollerTop: () => number;
 }
 
 export function isWindow(target: ExternalScroller): target is Window {
@@ -58,7 +70,12 @@ function writeScrollTop(target: ExternalScroller | HTMLElement, top: number) {
 export function createScrollPort(
   getRoot: () => HTMLElement | null,
   getExternal: () => ExternalScroller | null,
+  gestures: ScrollGestures | null = null,
+  /** Called when `shift` has changed, to draw the content accordingly. */
+  onShift: () => void = () => undefined,
 ): ScrollPort {
+  let shift = 0;
+
   /** Where the external viewport's top edge is, in client coordinates. */
   const viewportTop = (external: ExternalScroller) =>
     isWindow(external)
@@ -68,14 +85,44 @@ export function createScrollPort(
   const externalScrollTop = (external: ExternalScroller) =>
     isWindow(external) ? external.scrollY : external.scrollTop;
 
+  const scrollerTop = () => {
+    const external = getExternal();
+
+    return external ? externalScrollTop(external) : (getRoot()?.scrollTop ?? 0);
+  };
+
+  /** Last position the scroller can rest at. */
+  const maxScrollerTop = () => {
+    const element = port.scrollingElement();
+
+    return element ? Math.max(0, element.scrollHeight - port.viewportHeight()) : 0;
+  };
+
+  /** How far iOS has pulled the scroller past its first or last position. */
+  const overscroll = () => {
+    if (gestures === null) return 0;
+
+    const top = scrollerTop();
+
+    return top - Math.max(0, Math.min(top, maxScrollerTop()));
+  };
+
+  // Past an edge, this is the position the scroller will bounce back to:
+  // where the content is heading, and what a correction has to start from.
   const readScrollTop = () => {
     const root = getRoot();
     if (!root) return 0;
 
     const external = getExternal();
-    if (!external) return root.scrollTop;
+    const top = external
+      ? viewportTop(external) - root.getBoundingClientRect().top
+      : root.scrollTop;
 
-    return viewportTop(external) - root.getBoundingClientRect().top;
+    return top + shift - overscroll();
+  };
+
+  const settleShift = () => {
+    if (shift !== 0) port.scrollTo({ top: readScrollTop(), behavior: "instant" });
   };
 
   const port: ScrollPort = {
@@ -89,19 +136,41 @@ export function createScrollPort(
       const root = getRoot();
       if (!root) return;
 
-      const external = getExternal();
-      if (!external) {
-        writeScrollTop(root, top);
+      if (gestures?.active()) {
+        const resting = scrollerTop() - overscroll();
+        // Stay within what can be reached once the shift is a scroll position:
+        // not before the start, and the end has to be left on screen.
+        const change = Math.max(
+          -(resting + shift),
+          Math.min(top - readScrollTop(), Math.max(0, maxScrollerTop() - resting)),
+        );
+        if (change === 0) return;
+
+        shift += change;
+        onShift();
+        gestures.whenAtRest(settleShift);
 
         return;
       }
 
-      // Move by the difference rather than computing an absolute offset: it
-      // stays correct whatever sits above the list in the scrolling content.
-      writeScrollTop(
-        external,
-        externalScrollTop(external) + (top - readScrollTop()),
-      );
+      if (shift !== 0) {
+        shift = 0;
+        onShift();
+      }
+
+      const external = getExternal();
+      if (external) {
+        // Move by the difference rather than computing an absolute offset: it
+        // stays correct whatever sits above the list in the scrolling content.
+        writeScrollTop(
+          external,
+          externalScrollTop(external) + (top - readScrollTop()),
+        );
+      } else {
+        writeScrollTop(root, top);
+      }
+
+      gestures?.wrote(scrollerTop());
     },
     viewportHeight() {
       const external = getExternal();
@@ -125,6 +194,8 @@ export function createScrollPort(
             external.document.documentElement)
         : external;
     },
+    shift: () => shift,
+    scrollerTop,
     addEventListener(type, listener, options) {
       port.eventTarget()?.addEventListener(type, listener, options);
     },

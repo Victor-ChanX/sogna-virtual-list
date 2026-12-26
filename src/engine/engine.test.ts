@@ -401,3 +401,87 @@ describe("createListEngine", () => {
     expect(engine.getLocation().isAtBottom).toBe(true);
   });
 });
+
+describe("a list that rests on its end", () => {
+  const atBottom = (count = 100) => {
+    const engine = chatEngine();
+    engine.configure({ shortSizeAlign: "bottom" });
+    fill(engine, count);
+    engine.updateScrollTop(engine.bottomScrollTop());
+    engine.clearPendingScroll();
+
+    return engine;
+  };
+
+  it("follows the end when the viewport or the footer changes height", () => {
+    const engine = atBottom();
+
+    engine.setViewportHeight(250);
+    expect(engine.resolvePendingScroll()).toMatchObject({ kind: "follow-bottom", top: 3750 });
+
+    engine.updateScrollTop(3750);
+    engine.setChromeHeight("stickyFooter", 60);
+    expect(engine.resolvePendingScroll()).toMatchObject({ kind: "follow-bottom", top: 3810 });
+  });
+
+  it("leaves a reader further up alone", () => {
+    const engine = atBottom();
+    engine.updateScrollTop(1000);
+
+    engine.setViewportHeight(250);
+    engine.setChromeHeight("footer", 60);
+
+    expect(engine.hasPendingScroll()).toBe(false);
+  });
+
+  it("leaves a reader alone who is past the list, further down the page", () => {
+    const engine = atBottom();
+    engine.updateScrollTop(engine.bottomScrollTop() + 300);
+
+    engine.setViewportHeight(250);
+
+    expect(engine.hasPendingScroll()).toBe(false);
+  });
+
+  it("keeps showing the start of a top-aligned list that no longer fits", () => {
+    const engine = chatEngine();
+    fill(engine, 5);
+    engine.clearPendingScroll();
+
+    engine.setViewportHeight(100);
+
+    expect(engine.hasPendingScroll()).toBe(false);
+  });
+});
+
+describe("the default anchor", () => {
+  it("skips a row at the top edge that has not been measured yet", () => {
+    const engine = chatEngine();
+    const items = Array.from({ length: 100 }, (_, i) => message(`m${i}`));
+    engine.setData(items);
+    for (let index = 21; index < 40; index += 1) engine.measureItem(index, 40);
+    engine.clearPendingScroll();
+    // m20 has just come into view with an estimated height of 40.
+    engine.updateScrollTop(830);
+
+    engine.captureAnchor();
+    engine.setData([message("older"), ...items]);
+    engine.measureItem(21, 100); // m20 turns out taller
+
+    // 40 for the new message above and 60 for m20: m21 stays where it was.
+    expect(engine.resolvePendingScroll()).toMatchObject({ kind: "anchor", top: 930 });
+  });
+
+  it("renders the rows for the corrected position before the scroller has moved", () => {
+    const engine = chatEngine();
+    const items = fill(engine, 100);
+    engine.clearPendingScroll();
+    engine.updateScrollTop(2000);
+    const before = engine.getSnapshot().renderedData;
+
+    engine.captureAnchor();
+    engine.setData([...Array.from({ length: 30 }, (_, i) => message(`older${i}`)), ...items]);
+
+    expect(engine.getSnapshot().renderedData).toEqual(before);
+  });
+});

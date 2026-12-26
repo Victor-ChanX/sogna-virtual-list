@@ -175,6 +175,8 @@ describe("chat scenarios", () => {
     const { scroller } = renderList({
       ref,
       initialData: messages(50),
+      // Rows above the viewport are rendered, and measured, with the prepend.
+      increaseViewportBy: 400,
     });
 
     scrollTo(scroller, 0); // reading the very top
@@ -193,6 +195,36 @@ describe("chat scenarios", () => {
     // The previous first item must stay exactly where it was: 210 measured
     // pixels were inserted above it.
     expect(scroller.scrollTop).toBe(210);
+  });
+
+  it("3b. prepended rows out of sight stay unmeasured until they are scrolled to", () => {
+    const ref = createRef<SognaVirtualListMethods<Message, null>>();
+    const { scroller } = renderList({ ref, initialData: messages(50) });
+    /** Where a message is on screen, relative to the top of the viewport. */
+    const screenTop = (text: string) => {
+      const row = [...container.querySelectorAll<HTMLElement>("[data-index]")].find(
+        (candidate) => candidate.textContent === text,
+      )!;
+
+      return parseFloat(row.style.top) - scroller.scrollTop;
+    };
+    scrollTo(scroller, 0);
+    const first = container.querySelector("[data-index='0']");
+    heights.set("tall", 200);
+    heights.set("short", 10);
+
+    act(() => {
+      ref.current?.data.prepend([message("tall"), message("short")]);
+    });
+
+    // Same place, same element.
+    expect(screenTop("text-m0")).toBe(0);
+    expect(first?.isConnected).toBe(true);
+
+    // Scrolling up brings the new rows in at heights far from the estimate;
+    // what the reader is looking at only moves by the distance scrolled.
+    scrollTo(scroller, scroller.scrollTop - 5);
+    expect(screenTop("text-m0")).toBe(5);
   });
 
   it("4. trim stability: removeFromStart keeps the view still mid-list", () => {

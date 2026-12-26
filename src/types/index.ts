@@ -163,6 +163,11 @@ export type ContextAwareComponent<Context = unknown> = React.ComponentType<{
   context: Context;
 }>;
 
+/**
+ * Renders an item. This is a component: define it outside the component that
+ * renders the list, because a function written inline in JSX is a new component
+ * on every render and remounts all rows. Pass changing values as `context`.
+ */
 export type ItemContent<
   Data = unknown,
   Context = unknown,

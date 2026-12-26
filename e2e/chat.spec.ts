@@ -231,6 +231,34 @@ test.describe("loading history", () => {
   });
 });
 
+// An app in a message reloads when its row is created again, and a field in one
+// loses the focus.
+for (const mode of ["imperative", "controlled"]) {
+  test(`changing the history above keeps the rows on screen as they are (${mode})`, async ({
+    page,
+  }) => {
+    await open(page, { mode, flow: "bottom-up", count: 200 });
+    await wheel(page, -1500);
+
+    const survivors = await page.evaluate(async () => {
+      const e2e = window.__e2e!;
+      const rows = [...document.querySelectorAll<HTMLElement>(".row")];
+      const out: string[] = [];
+
+      for (const change of [() => e2e.prepend(30), () => e2e.removeFromStart(20)]) {
+        change();
+        await e2e.settle();
+        out.push(`${rows.filter((row) => row.isConnected).length}/${rows.length}`);
+      }
+
+      return out;
+    });
+
+    const [all] = (survivors[0] as string).split("/").slice(1);
+    expect(survivors).toEqual([`${all}/${all}`, `${all}/${all}`]);
+  });
+}
+
 test.describe("trimming", () => {
   test("removing old messages from the start keeps the viewport still", async ({
     page,
@@ -410,6 +438,169 @@ test.describe("window resize", () => {
     }
   });
 });
+
+// An on-screen keyboard, a phone turned on its side, a composer that grows with
+// its text, or a typing indicator: the room for the messages changes while the
+// messages stay the same.
+test.describe("the space around the messages changes", () => {
+  const resize = async (page: Page, scroller: string, height: number) => {
+    if (scroller === "window") await page.setViewportSize({ width: 800, height });
+    else {
+      await page.evaluate(
+        ([selector, px]) => {
+          document.querySelector<HTMLElement>(selector as string)!.style.height = `${px}px`;
+        },
+        [scroller === "own" ? "#frame" : "#parent", height] as const,
+      );
+    }
+    await settle(page);
+  };
+
+  for (const scroller of ["own", "window", "parent"]) {
+    test(`a list at the bottom stays there (scroller: ${scroller})`, async ({ page }) => {
+      await open(page, { scroller, flow: "bottom-up", count: 200 });
+
+      for (const height of [600, 300, 420, 200, 600]) {
+        await resize(page, scroller, height);
+
+        const snap = await snapshot(page);
+        expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+        expect(Math.abs(rowById(snap, "m199").bottom - snap.clientHeight)).toBeLessThanOrEqual(PX);
+      }
+    });
+
+    test(`a reader further up is not moved (scroller: ${scroller})`, async ({ page }) => {
+      await open(page, { scroller, flow: "bottom-up", count: 200 });
+      await wheel(page, -1500);
+      await trackStart(page, firstRowInView(await snapshot(page)).id);
+
+      for (const height of [300, 600]) await resize(page, scroller, height);
+
+      expectHeldStill(await trackStop(page));
+    });
+  }
+
+  for (const footer of ["end", "sticky"]) {
+    test(`a growing footer does not cover the last message (${footer})`, async ({ page }) => {
+      await open(page, { footer, flow: "bottom-up", count: 200 });
+
+      for (const height of [120, 200, 40]) {
+        await page.evaluate((px) => {
+          document.getElementById("footer")!.style.height = `${px}px`;
+        }, height);
+        await settle(page);
+
+        const snap = await snapshot(page);
+        expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+        expect(
+          Math.abs(rowById(snap, "m199").bottom - (snap.clientHeight - height)),
+        ).toBeLessThanOrEqual(PX);
+      }
+    });
+  }
+
+  test("a list at the bottom stays there when a phone is turned", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 660 });
+    await open(page, { scroller: "window", flow: "bottom-up", count: 200 });
+
+    for (const [width, height] of [[850, 310], [390, 660], [850, 310], [390, 660]] as const) {
+      await page.setViewportSize({ width, height });
+      await settle(page);
+
+      const snap = await snapshot(page);
+      expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+      expect(Math.abs(rowById(snap, "m199").bottom - snap.clientHeight)).toBeLessThanOrEqual(PX);
+    }
+  });
+
+  test("a list at the bottom stays there when the scroll event comes first", async ({ page }) => {
+    await open(page, { flow: "bottom-up", count: 200 });
+    await resize(page, "own", 300);
+
+    // Turning a phone back upright: more height, less width. The scroller is
+    // moved back from its end, and iOS reports that before the new size.
+    await page.evaluate(() => {
+      const frame = document.getElementById("frame")!;
+      const element = window.__e2e!.scrollerElement();
+      frame.style.height = "600px";
+      frame.style.width = "380px";
+      void element.scrollTop;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await settle(page);
+
+    const snap = await snapshot(page);
+    expect(Math.abs(snap.bottomGap)).toBeLessThanOrEqual(PX);
+    expect(Math.abs(rowById(snap, "m199").bottom - snap.clientHeight)).toBeLessThanOrEqual(PX);
+  });
+
+  test("a top-down list that no longer fits keeps showing its start", async ({ page }) => {
+    await open(page, { count: 4 });
+    await resize(page, "own", 100);
+
+    expect((await snapshot(page)).scrollTop).toBe(0);
+  });
+});
+
+// iOS puts the position of the gesture back in every frame, whatever a page
+// writes to `scrollTop` meanwhile. No desktop browser does that, so these tests
+// do it themselves and tell the list that it runs on iOS.
+for (const scroller of ["own", "window", "parent"]) {
+  test(`iOS: a drag is not disturbed by history loading above (scroller: ${scroller})`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS) as (...args: string[]) => boolean;
+      CSS.supports = (...args: string[]) =>
+        args[0] === "-webkit-touch-callout" || supports(...args);
+    });
+    await open(page, { scroller, flow: "bottom-up", count: 200 });
+    await wheel(page, -900);
+
+    const result = await page.evaluate(async () => {
+      const e2e = window.__e2e!;
+      const element = e2e.scrollerElement();
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      // The first row in view: it moves down with the finger and stays in view.
+      const row = [...document.querySelectorAll<HTMLElement>(".row")].find(
+        (candidate) => candidate.getBoundingClientRect().top >= e2e.viewportTop(),
+      )!;
+      const selector = `.row[data-id="${row.dataset.id}"]`;
+      const rowTop = () => document.querySelector(selector)?.getBoundingClientRect().top ?? NaN;
+      const start = { row: rowTop(), scroller: element.scrollTop };
+      const SPEED = 8;
+      const off: number[] = [];
+
+      row.dispatchEvent(new Event("touchstart", { bubbles: true }));
+      for (let i = 1; i <= 50; i += 1) {
+        element.scrollTop = start.scroller - i * SPEED;
+        if (i === 15) e2e.prepend(30);
+        await frame();
+        off.push(Math.abs(rowTop() - (start.row + i * SPEED)));
+      }
+      const dragged = element.scrollTop;
+      // iOS sends this to the element that was touched, even if the list has
+      // replaced it in the meantime.
+      row.dispatchEvent(new Event("touchend", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      return {
+        worst: off.some(Number.isNaN) ? "row lost" : Math.max(...off),
+        rowMovedAtRest: Math.abs(rowTop() - (start.row + 50 * SPEED)),
+        scrollerMovedAtRest: element.scrollTop - dragged,
+        shiftLeft: document.querySelector<HTMLElement>(
+          '[data-testid="sogna-virtual-list-list"]',
+        )!.style.top,
+      };
+    });
+
+    expect(result.worst).toBeLessThanOrEqual(PX);
+    expect(result.rowMovedAtRest).toBeLessThanOrEqual(PX);
+    // Now the loaded messages are part of the scroll position.
+    expect(result.scrollerMovedAtRest).toBeGreaterThan(30 * 30);
+    expect(result.shiftLeft).toBe("");
+  });
+}
 
 // The same guarantees have to hold when something else does the scrolling:
 // the window, or an ancestor element, each with a banner above the list.
